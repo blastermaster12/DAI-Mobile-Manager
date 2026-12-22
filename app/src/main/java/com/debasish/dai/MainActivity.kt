@@ -21,7 +21,7 @@ class MainActivity : Activity() {
         }
 
         val title = TextView(this).apply {
-            text = "DAI"
+            text = "ARES"
             textSize = 36f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
@@ -40,7 +40,7 @@ class MainActivity : Activity() {
         root.addView(subtitle)
 
         val status = TextView(this).apply {
-            text = "DAI is ready. Assistant features are being built."
+            text = "ARES is ready. Assistant features are being built."
             textSize = 16f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
@@ -54,7 +54,7 @@ class MainActivity : Activity() {
                 text = label
                 isAllCaps = false
                 setOnClickListener {
-                    status.text = "$label will be available in a future DAI update."
+                    status.text = "$label will be available in a future ARES update."
                 }
             }
             root.addView(button, LinearLayout.LayoutParams(
