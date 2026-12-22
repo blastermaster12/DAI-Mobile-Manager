@@ -26,6 +26,9 @@ import android.provider.Settings
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -36,6 +39,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var speechRecognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    private val networkExecutor = Executors.newSingleThreadExecutor()
     private val purple = Color.rgb(151, 92, 255)
     private val bg = Color.rgb(9, 10, 18)
     private val panel = Color.rgb(24, 25, 40)
@@ -106,13 +110,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        listOf("Time", "Date", "Battery", "Clear chat").forEach { label ->
+        listOf("Time", "Date", "Battery", "AI Setup", "Clear chat").forEach { label ->
             val b = Button(this).apply {
                 text = label
                 isAllCaps = false
                 textSize = 12f
                 setOnClickListener {
-                    if (label == "Clear chat") confirmClearHistory() else handleCommand(label)
+                    when (label) {
+                        "Clear chat" -> confirmClearHistory()
+                        "AI Setup" -> configureAiGateway()
+                        else -> handleCommand(label)
+                    }
                 }
             }
             quick.addView(b, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
@@ -322,11 +330,119 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 "Main ARES hoon — aapka phone assistant. Main commands chala sakta hoon aur basic conversation kar sakta hoon."
             q.contains("help") || q.contains("kya kar") ->
                 "Main time, date, battery, Wi-Fi/Bluetooth settings, Google search, YouTube, WhatsApp, Maps, alarm, timer aur dialer khol sakta hoon. Main basic Hindi/Hinglish conversation bhi kar sakta hoon. Advanced online AI abhi connect nahi hai."
-            else ->
-                "Main aapki baat sun raha hoon. Is version mein meri samajh abhi basic hai, isliye main har sawaal ka jawab nahi de paunga. Aap simple command, Google search, ya thoda aur context dekar pooch sakte hain."
+            else -> {
+                requestAiReply(command)
+                return
+            }
         }
         addMessage("ARES", answer)
         speak(answer)
+    }
+
+    private fun configureAiGateway() {
+        val saved = getSharedPreferences("ares_settings", MODE_PRIVATE)
+            .getString("gateway_url", "") ?: ""
+        val field = EditText(this).apply {
+            setSingleLine(true)
+            hint = "https://your-ares-service.onrender.com"
+            setText(saved)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(field)
+            addView(TextView(this@MainActivity).apply {
+                text = "Sirf apne deployed HTTPS backend ka URL dein. API key yahan mat daalein."
+                textSize = 12f
+                setTextColor(muted)
+                setPadding(0, dp(8), 0, 0)
+            })
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Connect ARES AI")
+            .setView(container)
+            .setNegativeButton("Cancel", null)
+            .setNeutralButton("Disconnect") { _, _ ->
+                getSharedPreferences("ares_settings", MODE_PRIVATE).edit()
+                    .remove("gateway_url").apply()
+                addMessage("ARES", "AI gateway disconnect kar diya. Local commands ab bhi kaam karenge.")
+            }
+            .setPositiveButton("Save") { _, _ ->
+                val value = field.text.toString().trim().trimEnd('/')
+                if (value.isBlank()) {
+                    addMessage("ARES", "Backend URL blank hai. AI connect nahi hua.")
+                } else if (!value.startsWith("https://") || value.contains(" ")) {
+                    addMessage("ARES", "Security ke liye valid HTTPS URL zaroori hai.")
+                } else {
+                    getSharedPreferences("ares_settings", MODE_PRIVATE).edit()
+                        .putString("gateway_url", value).apply()
+                    addMessage("ARES", "Backend URL save ho gaya. Connection agle AI sawaal par test hoga.")
+                }
+            }
+            .show()
+    }
+
+    private fun requestAiReply(userMessage: String) {
+        val base = getSharedPreferences("ares_settings", MODE_PRIVATE)
+            .getString("gateway_url", "")?.trim()?.trimEnd('/') ?: ""
+        if (base.isBlank()) {
+            val reply = "Is sawaal ke liye mujhe online AI chahiye. AI Setup mein apne deployed ARES backend ka HTTPS URL connect karein. Tab tak meri local commands kaam karti rahengi."
+            addMessage("ARES", reply)
+            speak(reply)
+            return
+        }
+
+        val endpoint = if (base.endsWith("/v1/chat")) base else "$base/v1/chat"
+        val messages = JSONArray()
+        val first = (chat.childCount - 12).coerceAtLeast(0)
+        for (i in first until chat.childCount) {
+            val bubble = chat.getChildAt(i) as? LinearLayout ?: continue
+            if (bubble.childCount < 2) continue
+            val sender = (bubble.getChildAt(0) as? TextView)?.text?.toString() ?: continue
+            val content = (bubble.getChildAt(1) as? TextView)?.text?.toString() ?: continue
+            if (sender == "YOU" || sender == "ARES") {
+                messages.put(JSONObject()
+                    .put("role", if (sender == "YOU") "user" else "assistant")
+                    .put("content", content))
+            }
+        }
+
+        status.text = "●  ARES THINKING..."
+        networkExecutor.execute {
+            var connection: HttpURLConnection? = null
+            try {
+                connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 12000
+                    readTimeout = 30000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                }
+                val payload = JSONObject().put("messages", messages).toString()
+                connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                val body = stream?.bufferedReader()?.use { it.readText() } ?: "{}"
+                if (code !in 200..299) throw IllegalStateException("AI service returned HTTP $code")
+                val reply = JSONObject(body).optString("reply").trim()
+                if (reply.isBlank()) throw IllegalStateException("AI response was empty")
+                runOnUiThread {
+                    status.text = "●  ARES READY"
+                    addMessage("ARES", reply)
+                    speak(reply)
+                }
+            } catch (_: Exception) {
+                runOnUiThread {
+                    status.text = "●  ARES READY"
+                    val error = "AI se connection nahi ho paaya. Internet aur AI Setup mein saved HTTPS backend URL check karein. Local commands ab bhi available hain."
+                    addMessage("ARES", error)
+                    speak(error)
+                }
+            } finally {
+                connection?.disconnect()
+            }
+        }
     }
 
     private fun openSystemScreen(command: String, response: String, action: String) {
@@ -432,6 +548,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
+        networkExecutor.shutdownNow()
         speechRecognizer?.destroy()
         tts?.stop()
         tts?.shutdown()
