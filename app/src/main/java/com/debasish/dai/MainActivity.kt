@@ -304,12 +304,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 "Namaste! Bataiye, main aapki kya help karoon?"
             q.contains("your name") || q.contains("naam") || q.contains("who are you") ->
                 "Mera naam ARES hai — aapka personal mobile assistant."
-            q.contains("thank") || q.contains("shukriya") ->
-                "Aapka swagat hai! Main yahin hoon."
+            q.contains("thank") || q.contains("shukriya") || q.contains("धन्यवाद") ->
+                "Aapka swagat hai! Main yahin hoon. Aur kuch help chahiye?"
+            q.contains("kaise ho") || q.contains("how are you") || q.contains("kya haal") ->
+                "Main ready hoon aur aapki baat sun raha hoon. Aap kaise hain?"
+            q.contains("good morning") || q.contains("suprabhat") ->
+                "Good morning! Aaj ka din achha rahe. Kya plan hai aaj?"
+            q.contains("good night") || q.contains("shubh ratri") ->
+                "Good night! Aaram kijiye. Jab zaroorat ho, ARES yahin milega."
+            q.contains("sad") || q.contains("dukhi") || q.contains("udaas") || q.contains("pareshan") || q.contains("tension") ->
+                "Ye sun kar afsos hua. Agar aap batana chahein, kya hua? Main bina judge kiye sununga."
+            q.contains("bored") || q.contains("boring") || q.contains("mann nahi") ->
+                "Kabhi-kabhi aisa hota hai. Chhota sa break, music, ya thodi walk help kar sakti hai. Aap kis mood mein hain?"
+            q.contains("joke") || q.contains("hasao") || q.contains("funny") ->
+                "Ek tech joke: Wi-Fi ne router se kaha — tumhare bina mera connection hi nahi banta!"
+            q.contains("who are you") || q.contains("your name") || q.contains("naam") ->
+                "Main ARES hoon — aapka phone assistant. Main commands chala sakta hoon aur basic conversation kar sakta hoon."
             q.contains("help") || q.contains("kya kar") ->
-                "Main time, date, battery, Wi-Fi/Bluetooth settings, Google search, YouTube, WhatsApp, Maps, alarm, timer aur phone dialer khol sakta hoon. AI chat par kaam jaari hai."
+                "Main time, date, battery, Wi-Fi/Bluetooth settings, Google search, YouTube, WhatsApp, Maps, alarm, timer aur dialer khol sakta hoon. Main basic Hindi/Hinglish conversation bhi kar sakta hoon. Advanced online AI abhi connect nahi hai."
             else ->
-                "Mainne aapki baat samjhi, lekin advanced AI brain abhi connect nahi hua hai. 'search weather', 'open YouTube', 'open Maps', 'set alarm', 'timer', 'battery' ya 'Wi-Fi kholo' try karein."
+                "Main aapki baat sun raha hoon. Is version mein meri samajh abhi basic hai, isliye main har sawaal ka jawab nahi de paunga. Aap simple command, Google search, ya thoda aur context dekar pooch sakte hain."
         }
         addMessage("ARES", answer)
         speak(answer)
