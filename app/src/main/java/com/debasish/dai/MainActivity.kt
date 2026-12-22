@@ -1,67 +1,317 @@
 package com.debasish.dai
 
+import android.Manifest
 import android.app.Activity
-import android.os.Bundle
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.os.BatteryManager
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
+import android.provider.Settings
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-class MainActivity : Activity() {
+class MainActivity : Activity(), TextToSpeech.OnInitListener {
+    private lateinit var chat: LinearLayout
+    private lateinit var status: TextView
+    private lateinit var input: EditText
+    private var speechRecognizer: SpeechRecognizer? = null
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private val purple = Color.rgb(151, 92, 255)
+    private val bg = Color.rgb(9, 10, 18)
+    private val panel = Color.rgb(24, 25, 40)
+    private val white = Color.rgb(245, 245, 250)
+    private val muted = Color.rgb(165, 168, 190)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        tts = TextToSpeech(this, this)
+        buildInterface()
+        addMessage("ARES", "Namaste! Main ARES hoon. Aap type karke ya mic se baat kar sakte hain. Abhi main basic commands samajhta hoon.")
+        setupSpeechRecognizer()
+    }
 
+    private fun buildInterface() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(28, 56, 28, 28)
-            setBackgroundColor(Color.rgb(10, 10, 18))
+            setPadding(dp(18), dp(22), dp(18), dp(14))
+            setBackgroundColor(bg)
         }
-
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, dp(16))
+        }
         val title = TextView(this).apply {
-            text = "ARES"
-            textSize = 36f
-            setTextColor(Color.WHITE)
+            text = "A R E S"
+            textSize = 30f
+            setTextColor(white)
             gravity = Gravity.CENTER
+            letterSpacing = 0.12f
         }
-        root.addView(title, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ))
-
         val subtitle = TextView(this).apply {
-            text = "Your personal mobile assistant"
-            textSize = 15f
-            setTextColor(Color.rgb(180, 180, 200))
+            text = "PERSONAL VOICE ASSISTANT"
+            textSize = 10f
+            setTextColor(purple)
             gravity = Gravity.CENTER
-            setPadding(0, 8, 0, 36)
+            letterSpacing = 0.16f
         }
-        root.addView(subtitle)
+        header.addView(title)
+        header.addView(subtitle)
+        root.addView(header)
 
-        val status = TextView(this).apply {
-            text = "ARES is ready. Assistant features are being built."
-            textSize = 16f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            setPadding(16, 20, 16, 20)
+        status = TextView(this).apply {
+            text = "●  ARES READY"
+            textSize = 12f
+            setTextColor(Color.rgb(100, 220, 160))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setBackgroundColor(panel)
         }
         root.addView(status)
 
-        val actions = listOf("Device tools", "Voice assistant", "Settings")
-        actions.forEach { label ->
-            val button = Button(this).apply {
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            setPadding(0, dp(12), 0, dp(12))
+        }
+        chat = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        scroll.addView(chat)
+        root.addView(scroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+
+        val quick = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        listOf("Time", "Date", "Battery").forEach { label ->
+            val b = Button(this).apply {
                 text = label
                 isAllCaps = false
-                setOnClickListener {
-                    status.text = "$label will be available in a future ARES update."
+                textSize = 12f
+                setOnClickListener { handleCommand(label) }
+            }
+            quick.addView(b, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                marginEnd = dp(5)
+            })
+        }
+        root.addView(quick)
+
+        val composer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(8), 0, 0)
+        }
+        input = EditText(this).apply {
+            hint = "Ask ARES something..."
+            textSize = 14f
+            singleLine = true
+            setTextColor(white)
+            setHintTextColor(muted)
+            setPadding(dp(14), 0, dp(14), 0)
+            setBackgroundColor(panel)
+        }
+        composer.addView(input, LinearLayout.LayoutParams(0, dp(52), 1f))
+        val send = Button(this).apply {
+            text = "Send"
+            isAllCaps = false
+            setOnClickListener {
+                val message = input.text.toString().trim()
+                if (message.isNotEmpty()) {
+                    input.setText("")
+                    handleCommand(message)
                 }
             }
-            root.addView(button, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = 12 })
         }
-
+        composer.addView(send, LinearLayout.LayoutParams(dp(78), dp(52)).apply {
+            marginStart = dp(6)
+        })
+        val mic = Button(this).apply {
+            text = "MIC"
+            contentDescription = "Start voice input"
+            setOnClickListener { startVoiceInput() }
+        }
+        composer.addView(mic, LinearLayout.LayoutParams(dp(62), dp(52)).apply {
+            marginStart = dp(6)
+        })
+        root.addView(composer)
         setContentView(root)
+    }
+
+    private fun addMessage(sender: String, message: String) {
+        val bubble = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            setBackgroundColor(if (sender == "YOU") Color.rgb(43, 35, 66) else panel)
+        }
+        val name = TextView(this).apply {
+            text = sender
+            textSize = 10f
+            setTextColor(if (sender == "YOU") Color.rgb(196, 160, 255) else purple)
+        }
+        val body = TextView(this).apply {
+            text = message
+            textSize = 15f
+            setTextColor(white)
+            setPadding(0, dp(4), 0, 0)
+        }
+        bubble.addView(name)
+        bubble.addView(body)
+        chat.addView(bubble, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(10) })
+        chat.post { (chat.parent as? ScrollView)?.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private fun handleCommand(raw: String) {
+        val command = raw.trim()
+        if (command.isEmpty()) return
+        addMessage("YOU", command)
+        val q = command.lowercase(Locale.ROOT)
+        val answer = when {
+            q.contains("time") || q.contains("samay") || q == "समय" ->
+                "Abhi time " + SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date()) + " hai."
+            q.contains("date") || q.contains("tarikh") || q.contains("tareekh") || q == "तारीख" ->
+                "Aaj " + SimpleDateFormat("EEEE, dd MMMM yyyy", Locale.getDefault()).format(Date()) + " hai."
+            q.contains("battery") || q.contains("charge") || q.contains("बैटरी") -> {
+                val battery = getSystemService(BATTERY_SERVICE) as BatteryManager
+                "Aapke phone ki battery " + battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) + "% hai."
+            }
+            q.contains("wifi") || q.contains("wi-fi") -> {
+                openSystemScreen(command, "Wi-Fi settings khol raha hoon.", Settings.ACTION_WIFI_SETTINGS)
+                return
+            }
+            q.contains("bluetooth") -> {
+                openSystemScreen(command, "Bluetooth settings khol raha hoon.", Settings.ACTION_BLUETOOTH_SETTINGS)
+                return
+            }
+            q == "settings" || q.contains("open settings") || q.contains("settings kholo") -> {
+                openSystemScreen(command, "Phone settings khol raha hoon.", Settings.ACTION_SETTINGS)
+                return
+            }
+            q.contains("hello") || q == "hi" || q.contains("namaste") || q.contains("hey") ->
+                "Namaste! Bataiye, main aapki kya help karoon?"
+            q.contains("your name") || q.contains("naam") || q.contains("who are you") ->
+                "Mera naam ARES hai — aapka personal mobile assistant."
+            q.contains("thank") || q.contains("shukriya") ->
+                "Aapka swagat hai! Main yahin hoon."
+            q.contains("help") || q.contains("kya kar") ->
+                "Abhi main time, date, battery bata sakta hoon aur Wi-Fi, Bluetooth, Settings screens khol sakta hoon. Online AI chat abhi development mein hai."
+            else ->
+                "Mainne aapki baat suni, lekin iska jawab dene ke liye abhi online AI connect nahi hua hai. Filhaal Time, Date, Battery, Wi-Fi ya Bluetooth try karein."
+        }
+        addMessage("ARES", answer)
+        speak(answer)
+    }
+
+    private fun openSystemScreen(command: String, response: String, action: String) {
+        addMessage("ARES", response)
+        speak(response)
+        try {
+            startActivity(Intent(action))
+        } catch (_: Exception) {
+            val fallback = "Ye settings screen is phone par open nahi ho paayi."
+            addMessage("ARES", fallback)
+            speak(fallback)
+        }
+    }
+
+    private fun setupSpeechRecognizer() {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) return
+        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
+        speechRecognizer?.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) { status.text = "●  LISTENING..." }
+            override fun onBeginningOfSpeech() { status.text = "●  HEARING YOUR VOICE" }
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() { status.text = "●  PROCESSING..." }
+            override fun onError(error: Int) {
+                status.text = "●  ARES READY"
+                addMessage("ARES", "Voice samajh nahi aayi. Dobara try karein ya text type karein.")
+            }
+            override fun onResults(results: Bundle?) {
+                status.text = "●  ARES READY"
+                val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+                if (!spoken.isNullOrBlank()) handleCommand(spoken)
+            }
+            override fun onPartialResults(partialResults: Bundle?) {}
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+        })
+    }
+
+    private fun startVoiceInput() {
+        if (speechRecognizer == null) {
+            addMessage("ARES", "Is phone par speech recognition service available nahi hai.")
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_AUDIO)
+            return
+        }
+        beginListening()
+    }
+
+    private fun beginListening() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+        }
+        try {
+            speechRecognizer?.startListening(intent)
+        } catch (_: Exception) {
+            status.text = "●  ARES READY"
+            addMessage("ARES", "Mic start nahi ho paaya. Dobara try karein.")
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_AUDIO) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                beginListening()
+            } else {
+                addMessage("ARES", "Voice input ke liye microphone permission zaroori hai. Text chat phir bhi kaam karega.")
+            }
+        }
+    }
+
+    override fun onInit(statusCode: Int) {
+        if (statusCode == TextToSpeech.SUCCESS) {
+            ttsReady = true
+            tts?.language = Locale("hi", "IN")
+        }
+    }
+
+    private fun speak(message: String) {
+        if (ttsReady) tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "ARES_REPLY")
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    override fun onDestroy() {
+        speechRecognizer?.destroy()
+        tts?.stop()
+        tts?.shutdown()
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val REQUEST_AUDIO = 41
     }
 }
