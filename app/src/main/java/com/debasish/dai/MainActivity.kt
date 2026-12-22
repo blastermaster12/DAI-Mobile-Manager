@@ -14,6 +14,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.media.MediaPlayer
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -29,6 +30,7 @@ import java.util.Date
 import java.util.Locale
 import java.net.HttpURLConnection
 import java.net.URL
+import java.io.File
 import java.util.concurrent.Executors
 import org.json.JSONArray
 import org.json.JSONObject
@@ -40,6 +42,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var speechRecognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    private var naturalPlayer: MediaPlayer? = null
     private val networkExecutor = Executors.newSingleThreadExecutor()
     private val purple = Color.rgb(151, 92, 255)
     private val bg = Color.rgb(9, 10, 18)
@@ -608,6 +611,63 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun speak(message: String) {
+        val base = getSharedPreferences("ares_settings", MODE_PRIVATE)
+            .getString("gateway_url", "")?.trim()?.trimEnd('/') ?: ""
+        if (base.isBlank() || message.isBlank()) {
+            speakWithDeviceVoice(message)
+            return
+        }
+
+        // Natural Gemini speech is generated on the secure gateway; API keys never enter the APK.
+        networkExecutor.execute {
+            var connection: HttpURLConnection? = null
+            try {
+                connection = (URL("$base/v1/speech").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 12000
+                    readTimeout = 40000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                }
+                val payload = JSONObject().put("text", message.take(1200)).toString()
+                connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                if (connection.responseCode !in 200..299) throw IllegalStateException("Speech service unavailable")
+                val audioFile = File(cacheDir, "ares-natural-voice.wav")
+                connection.inputStream.use { input ->
+                    audioFile.outputStream().use { output -> input.copyTo(output) }
+                }
+                runOnUiThread {
+                    try {
+                        naturalPlayer?.release()
+                        naturalPlayer = MediaPlayer().apply {
+                            setDataSource(audioFile.absolutePath)
+                            setOnCompletionListener { player ->
+                                player.release()
+                                if (naturalPlayer === player) naturalPlayer = null
+                            }
+                            setOnErrorListener { player, _, _ ->
+                                player.release()
+                                if (naturalPlayer === player) naturalPlayer = null
+                                speakWithDeviceVoice(message)
+                                true
+                            }
+                            prepare()
+                            start()
+                        }
+                        status.text = "●  ARES SPEAKING"
+                    } catch (_: Exception) {
+                        speakWithDeviceVoice(message)
+                    }
+                }
+            } catch (_: Exception) {
+                runOnUiThread { speakWithDeviceVoice(message) }
+            } finally {
+                connection?.disconnect()
+            }
+        }
+    }
+
+    private fun speakWithDeviceVoice(message: String) {
         if (ttsReady) {
             tts?.setSpeechRate(0.94f)
             tts?.setPitch(0.92f)
@@ -620,6 +680,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onDestroy() {
         networkExecutor.shutdownNow()
         speechRecognizer?.destroy()
+        naturalPlayer?.release()
+        naturalPlayer = null
         tts?.stop()
         tts?.shutdown()
         super.onDestroy()
