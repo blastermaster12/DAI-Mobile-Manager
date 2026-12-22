@@ -91,6 +91,90 @@ app.post("/v1/chat", async (req, res) => {
   }
 });
 
+
+app.post("/v1/speech", async (req, res) => {
+  if (!apiKey) {
+    return res.status(503).json({ error: "ARES speech service is not configured." });
+  }
+
+  const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
+  if (!text || text.length > 1200) {
+    return res.status(400).json({ error: "Speech text must be between 1 and 1200 characters." });
+  }
+
+  const speechModel = process.env.TTS_MODEL || "gemini-2.5-flash-preview-tts";
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 35_000);
+  try {
+    const upstream = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(speechModel)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: `Speak this naturally in Hindi or Hinglish, with a warm, clear, conversational Indian male voice. Use natural pacing and gentle expression. Do not translate or add words. Text: ${text}` }] }],
+          generationConfig: {
+            responseModalities: ["AUDIO"],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName: "Puck" }
+              }
+            }
+          }
+        }),
+        signal: controller.signal
+      }
+    );
+
+    if (!upstream.ok) {
+      // Do not expose provider response details or credentials to the app.
+      return res.status(502).json({ error: "Gemini speech generation is temporarily unavailable." });
+    }
+
+    const data = await upstream.json();
+    const audioPart = data?.candidates?.[0]?.content?.parts?.find(part => part?.inlineData?.data);
+    const encoded = audioPart?.inlineData?.data;
+    if (typeof encoded !== "string") {
+      return res.status(502).json({ error: "Gemini returned no speech audio." });
+    }
+
+    const pcm = Buffer.from(encoded, "base64");
+    const mime = audioPart.inlineData.mimeType || "";
+    const rateMatch = mime.match(/rate=(\\d+)/i);
+    const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
+    const channels = 1;
+    const bitsPerSample = 16;
+    const blockAlign = channels * bitsPerSample / 8;
+    const byteRate = sampleRate * blockAlign;
+    const wav = Buffer.alloc(44 + pcm.length);
+    wav.write("RIFF", 0);
+    wav.writeUInt32LE(36 + pcm.length, 4);
+    wav.write("WAVE", 8);
+    wav.write("fmt ", 12);
+    wav.writeUInt32LE(16, 16);
+    wav.writeUInt16LE(1, 20);
+    wav.writeUInt16LE(channels, 22);
+    wav.writeUInt32LE(sampleRate, 24);
+    wav.writeUInt32LE(byteRate, 28);
+    wav.writeUInt16LE(blockAlign, 32);
+    wav.writeUInt16LE(bitsPerSample, 34);
+    wav.write("data", 36);
+    wav.writeUInt32LE(pcm.length, 40);
+    pcm.copy(wav, 44);
+
+    res.set("Content-Type", "audio/wav");
+    res.set("Cache-Control", "no-store");
+    return res.status(200).send(wav);
+  } catch (error) {
+    const timedOut = error?.name === "AbortError";
+    return res.status(timedOut ? 504 : 502).json({
+      error: timedOut ? "Speech generation timed out." : "Could not reach Gemini speech service."
+    });
+  } finally {
+    clearTimeout(timeout);
+  }
+});
+
 app.listen(port, "0.0.0.0", () => {
   console.log(`ARES AI gateway listening on port ${port}`);
 });
