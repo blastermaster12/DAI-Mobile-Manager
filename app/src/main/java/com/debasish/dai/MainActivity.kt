@@ -58,47 +58,84 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun buildInterface() {
+        fun rounded(color: Int, radius: Int): android.graphics.drawable.GradientDrawable =
+            android.graphics.drawable.GradientDrawable().apply {
+                setColor(color)
+                cornerRadius = dp(radius).toFloat()
+            }
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(22), dp(18), dp(14))
-            setBackgroundColor(bg)
+            setPadding(dp(18), dp(18), dp(18), dp(14))
+            setBackgroundColor(Color.rgb(7, 9, 18))
         }
+
         val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(15), dp(14), dp(15), dp(14))
+            background = rounded(Color.rgb(20, 23, 39), 22)
+        }
+        val logo = TextView(this).apply {
+            text = "A"
+            textSize = 24f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = rounded(Color.rgb(126, 82, 255), 18)
+        }
+        header.addView(logo, LinearLayout.LayoutParams(dp(48), dp(48)))
+        val identity = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, dp(16))
+            setPadding(dp(12), 0, 0, 0)
         }
-        val title = TextView(this).apply {
-            text = "A R E S"
-            textSize = 30f
-            setTextColor(white)
-            gravity = Gravity.CENTER
+        identity.addView(TextView(this).apply {
+            text = "ARES"
+            textSize = 21f
             letterSpacing = 0.12f
-        }
-        val subtitle = TextView(this).apply {
-            text = "PERSONAL VOICE ASSISTANT"
+            setTextColor(white)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        })
+        identity.addView(TextView(this).apply {
+            text = "PERSONAL AI COMPANION"
+            textSize = 9f
+            letterSpacing = 0.13f
+            setTextColor(muted)
+        })
+        header.addView(identity, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(TextView(this).apply {
+            text = "● ONLINE"
             textSize = 10f
-            setTextColor(purple)
-            gravity = Gravity.CENTER
-            letterSpacing = 0.16f
-        }
-        header.addView(title)
-        header.addView(subtitle)
+            setTextColor(Color.rgb(91, 224, 165))
+            setPadding(dp(9), dp(7), dp(9), dp(7))
+            background = rounded(Color.rgb(24, 52, 48), 30)
+        })
         root.addView(header)
 
         status = TextView(this).apply {
-            text = "●  ARES READY"
-            textSize = 12f
-            setTextColor(Color.rgb(100, 220, 160))
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            setBackgroundColor(panel)
+            text = "●  ARES READY  ·  LISTENING WHEN YOU TAP MIC"
+            textSize = 10f
+            letterSpacing = 0.04f
+            setTextColor(Color.rgb(113, 224, 177))
+            setPadding(dp(13), dp(12), dp(13), dp(12))
+            background = rounded(Color.rgb(15, 28, 31), 14)
         }
-        root.addView(status)
+        root.addView(status, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12) })
+
+        val section = TextView(this).apply {
+            text = "YOUR CONVERSATION"
+            textSize = 10f
+            letterSpacing = 0.14f
+            setTextColor(muted)
+            setPadding(dp(3), dp(17), dp(3), dp(8))
+        }
+        root.addView(section)
 
         val scroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
-            setPadding(0, dp(12), 0, dp(12))
+            setPadding(0, dp(4), 0, dp(8))
         }
         chat = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scroll.addView(chat)
@@ -106,15 +143,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
 
+        val quickScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+            setPadding(0, dp(4), 0, dp(8))
+        }
         val quick = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_VERTICAL
         }
         listOf("Time", "Date", "Battery", "AI Setup", "Clear chat").forEach { label ->
             val b = Button(this).apply {
                 text = label
                 isAllCaps = false
-                textSize = 12f
+                textSize = 11f
+                setTextColor(Color.rgb(222, 214, 255))
+                background = rounded(Color.rgb(31, 29, 52), 24)
+                setPadding(dp(10), 0, dp(10), 0)
                 setOnClickListener {
                     when (label) {
                         "Clear chat" -> confirmClearHistory()
@@ -123,30 +168,35 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                 }
             }
-            quick.addView(b, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
-                marginEnd = dp(5)
-            })
+            quick.addView(b, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(42)
+            ).apply { marginEnd = dp(7) })
         }
-        root.addView(quick)
+        quickScroll.addView(quick)
+        root.addView(quickScroll)
 
         val composer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(8), 0, 0)
+            setPadding(dp(8), dp(7), dp(7), dp(7))
+            background = rounded(Color.rgb(22, 25, 42), 24)
         }
         input = EditText(this).apply {
-            hint = "Ask ARES something..."
+            hint = "Message ARES..."
             textSize = 14f
             setSingleLine(true)
             setTextColor(white)
             setHintTextColor(muted)
-            setPadding(dp(14), 0, dp(14), 0)
-            setBackgroundColor(panel)
+            setPadding(dp(12), 0, dp(8), 0)
+            background = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
         }
-        composer.addView(input, LinearLayout.LayoutParams(0, dp(52), 1f))
+        composer.addView(input, LinearLayout.LayoutParams(0, dp(48), 1f))
         val send = Button(this).apply {
-            text = "Send"
+            text = "➤"
+            textSize = 19f
             isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = rounded(Color.rgb(112, 76, 235), 18)
             setOnClickListener {
                 val message = input.text.toString().trim()
                 if (message.isNotEmpty()) {
@@ -155,15 +205,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
-        composer.addView(send, LinearLayout.LayoutParams(dp(78), dp(52)).apply {
-            marginStart = dp(6)
+        composer.addView(send, LinearLayout.LayoutParams(dp(52), dp(48)).apply {
+            marginStart = dp(5)
         })
         val mic = Button(this).apply {
-            text = "MIC"
+            text = "🎙"
+            textSize = 18f
             contentDescription = "Start voice input"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = rounded(Color.rgb(42, 48, 73), 18)
             setOnClickListener { startVoiceInput() }
         }
-        composer.addView(mic, LinearLayout.LayoutParams(dp(62), dp(52)).apply {
+        composer.addView(mic, LinearLayout.LayoutParams(dp(52), dp(48)).apply {
             marginStart = dp(6)
         })
         root.addView(composer)
@@ -537,12 +591,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onInit(statusCode: Int) {
         if (statusCode == TextToSpeech.SUCCESS) {
             ttsReady = true
-            tts?.language = Locale("hi", "IN")
+            val engine = tts ?: return
+            engine.language = Locale("hi", "IN")
+            engine.setSpeechRate(0.94f)
+            engine.setPitch(0.92f)
+            // Prefer an installed Hindi-India voice tagged male; fall back safely.
+            val hindiVoices = engine.voices?.filter {
+                it.locale.language == "hi" && it.locale.country == "IN"
+            } ?: emptyList()
+            val preferred = hindiVoices.firstOrNull { voice ->
+                voice.features?.any { it.contains("male", ignoreCase = true) } == true
+            } ?: hindiVoices.firstOrNull()
+            if (preferred != null) engine.voice = preferred
         }
     }
 
     private fun speak(message: String) {
-        if (ttsReady) tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "ARES_REPLY")
+        if (ttsReady) {
+            tts?.setSpeechRate(0.94f)
+            tts?.setPitch(0.92f)
+            tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "ARES_REPLY")
+        }
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
