@@ -2,6 +2,7 @@ package com.debasish.dai
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.SearchManager
 import android.provider.AlarmClock
 import android.content.Intent
@@ -25,6 +26,8 @@ import android.provider.Settings
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import org.json.JSONArray
+import org.json.JSONObject
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var chat: LinearLayout
@@ -43,7 +46,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
         tts = TextToSpeech(this, this)
         buildInterface()
-        addMessage("ARES", "Namaste! Main ARES hoon. Aap type karke ya mic se baat kar sakte hain. Abhi main basic commands samajhta hoon.")
+        loadConversation()
+        if (chat.childCount == 0) {
+            addMessage("ARES", "Namaste! Main ARES hoon. Aap type karke ya mic se baat kar sakte hain. Abhi main basic commands samajhta hoon.")
+        }
         setupSpeechRecognizer()
     }
 
@@ -100,12 +106,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        listOf("Time", "Date", "Battery").forEach { label ->
+        listOf("Time", "Date", "Battery", "Clear chat").forEach { label ->
             val b = Button(this).apply {
                 text = label
                 isAllCaps = false
                 textSize = 12f
-                setOnClickListener { handleCommand(label) }
+                setOnClickListener {
+                    if (label == "Clear chat") confirmClearHistory() else handleCommand(label)
+                }
             }
             quick.addView(b, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
                 marginEnd = dp(5)
@@ -154,7 +162,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         setContentView(root)
     }
 
-    private fun addMessage(sender: String, message: String) {
+    private fun addMessage(sender: String, message: String, persist: Boolean = true) {
         val bubble = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(10), dp(14), dp(10))
@@ -177,6 +185,49 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(10) })
         chat.post { (chat.parent as? ScrollView)?.fullScroll(View.FOCUS_DOWN) }
+        if (persist) saveConversation()
+    }
+
+    private fun saveConversation() {
+        val history = JSONArray()
+        val first = (chat.childCount - 80).coerceAtLeast(0)
+        for (i in first until chat.childCount) {
+            val bubble = chat.getChildAt(i) as? LinearLayout ?: continue
+            if (bubble.childCount < 2) continue
+            val sender = (bubble.getChildAt(0) as? TextView)?.text?.toString() ?: continue
+            val message = (bubble.getChildAt(1) as? TextView)?.text?.toString() ?: continue
+            history.put(JSONObject().put("sender", sender).put("message", message))
+        }
+        getSharedPreferences("ares_conversation", MODE_PRIVATE).edit()
+            .putString("history", history.toString()).apply()
+    }
+
+    private fun loadConversation() {
+        val saved = getSharedPreferences("ares_conversation", MODE_PRIVATE)
+            .getString("history", null) ?: return
+        try {
+            val history = JSONArray(saved)
+            val start = (history.length() - 80).coerceAtLeast(0)
+            for (i in start until history.length()) {
+                val item = history.getJSONObject(i)
+                addMessage(item.optString("sender", "ARES"), item.optString("message", ""), false)
+            }
+        } catch (_: Exception) {
+            getSharedPreferences("ares_conversation", MODE_PRIVATE).edit().remove("history").apply()
+        }
+    }
+
+    private fun confirmClearHistory() {
+        AlertDialog.Builder(this)
+            .setTitle("Clear conversation?")
+            .setMessage("ARES ke saved chat messages is phone se delete ho jayenge. Ye action undo nahi hoga.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Clear") { _, _ ->
+                getSharedPreferences("ares_conversation", MODE_PRIVATE).edit().remove("history").apply()
+                chat.removeAllViews()
+                status.text = "●  CHAT HISTORY CLEARED"
+            }
+            .show()
     }
 
     private fun handleCommand(raw: String) {
