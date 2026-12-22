@@ -2,6 +2,8 @@ package com.debasish.dai
 
 import android.Manifest
 import android.app.Activity
+import android.app.SearchManager
+import android.provider.AlarmClock
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -191,6 +193,50 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val battery = getSystemService(BATTERY_SERVICE) as BatteryManager
                 "Aapke phone ki battery " + battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) + "% hai."
             }
+            q.startsWith("search ") || q.startsWith("google ") -> {
+                val query = command.substringAfter(" ").trim()
+                if (query.isBlank()) {
+                    "Kya search karna hai?"
+                } else {
+                    launchIntent(Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, query), "Web par search kar raha hoon.")
+                    return
+                }
+            }
+            q.contains("youtube") -> {
+                openWeb("https://www.youtube.com", "YouTube khol raha hoon.")
+                return
+            }
+            q.contains("whatsapp") -> {
+                openWeb("https://www.whatsapp.com", "WhatsApp kholne ki koshish kar raha hoon.")
+                return
+            }
+            q.contains("browser") || q.contains("google kholo") || q.contains("internet kholo") -> {
+                openWeb("https://www.google.com", "Browser khol raha hoon.")
+                return
+            }
+            q.contains("map") || q.contains("navigate") || q.contains("direction") || q.contains("raasta") || q.contains("रास्ता") -> {
+                val destination = command.replace(Regex("(?i)\\b(open|maps|map|navigate|directions|direction|to|show|route)\\b"), "").trim()
+                val uri = if (destination.isBlank()) "geo:0,0?q=" else "geo:0,0?q=" + android.net.Uri.encode(destination)
+                openWeb(uri, "Maps khol raha hoon.")
+                return
+            }
+            q.contains("alarm") || q.contains("अलार्म") -> {
+                launchIntent(Intent(AlarmClock.ACTION_SET_ALARM), "Clock app mein alarm set karne ka page khol raha hoon.")
+                return
+            }
+            q.contains("timer") || q.contains("टाइमर") -> {
+                launchIntent(Intent(AlarmClock.ACTION_SET_TIMER), "Clock app mein timer khol raha hoon.")
+                return
+            }
+            q.contains("call ") || q.contains("dial ") -> {
+                val number = Regex("[+]?[-0-9() ]{6,}").find(command)?.value?.trim()
+                if (number.isNullOrBlank()) {
+                    addMessage("ARES", "Kis number par call karna hai? Main dialer kholunga; call aap khud confirm karenge.")
+                } else {
+                    launchIntent(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + android.net.Uri.encode(number))), "Dialer khol raha hoon. Call aap khud confirm karein.")
+                }
+                return
+            }
             q.contains("wifi") || q.contains("wi-fi") -> {
                 openSystemScreen(command, "Wi-Fi settings khol raha hoon.", Settings.ACTION_WIFI_SETTINGS)
                 return
@@ -210,9 +256,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             q.contains("thank") || q.contains("shukriya") ->
                 "Aapka swagat hai! Main yahin hoon."
             q.contains("help") || q.contains("kya kar") ->
-                "Abhi main time, date, battery bata sakta hoon aur Wi-Fi, Bluetooth, Settings screens khol sakta hoon. Online AI chat abhi development mein hai."
+                "Main time, date, battery, Wi-Fi/Bluetooth settings, Google search, YouTube, WhatsApp, Maps, alarm, timer aur phone dialer khol sakta hoon. AI chat par kaam jaari hai."
             else ->
-                "Mainne aapki baat suni, lekin iska jawab dene ke liye abhi online AI connect nahi hua hai. Filhaal Time, Date, Battery, Wi-Fi ya Bluetooth try karein."
+                "Mainne aapki baat samjhi, lekin advanced AI brain abhi connect nahi hua hai. 'search weather', 'open YouTube', 'open Maps', 'set alarm', 'timer', 'battery' ya 'Wi-Fi kholo' try karein."
         }
         addMessage("ARES", answer)
         speak(answer)
@@ -225,6 +271,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             startActivity(Intent(action))
         } catch (_: Exception) {
             val fallback = "Ye settings screen is phone par open nahi ho paayi."
+            addMessage("ARES", fallback)
+            speak(fallback)
+        }
+    }
+
+    private fun openWeb(url: String, response: String) {
+        launchIntent(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)), response)
+    }
+
+    private fun launchIntent(intent: Intent, response: String) {
+        addMessage("ARES", response)
+        speak(response)
+        try {
+            startActivity(intent)
+        } catch (_: Exception) {
+            val fallback = "Ye feature is phone par available nahi mila."
             addMessage("ARES", fallback)
             speak(fallback)
         }
