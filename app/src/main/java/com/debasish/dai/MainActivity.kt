@@ -119,7 +119,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         input = EditText(this).apply {
             hint = "Ask ARES something..."
             textSize = 14f
-            singleLine = true
+            setSingleLine(true)
             setTextColor(white)
             setHintTextColor(muted)
             setPadding(dp(14), 0, dp(14), 0)
