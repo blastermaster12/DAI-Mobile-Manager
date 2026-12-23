@@ -69,281 +69,271 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 cornerRadius = dp(radius).toFloat()
             }
 
-        fun circle(color: Int, stroke: Int = 0): android.graphics.drawable.GradientDrawable =
-            android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(color)
-                if (stroke > 0) setStroke(dp(1), stroke)
-            }
+        fun gradient(vararg colors: Int): android.graphics.drawable.GradientDrawable =
+            android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR, colors
+            ).apply { cornerRadius = dp(26).toFloat() }
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(16), dp(18), dp(12))
+            setPadding(dp(16), dp(10), dp(16), dp(10))
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.rgb(5, 8, 18), Color.rgb(12, 8, 30), Color.rgb(4, 12, 25))
+                intArrayOf(Color.rgb(13, 23, 53), Color.rgb(8, 18, 37), Color.rgb(5, 25, 35))
             )
         }
 
-        // Compact Maya-inspired, voice-first identity bar.
+        // Maya-inspired home header, with ARES branding.
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(5), dp(4), dp(12))
         }
-        val logo = TextView(this).apply {
-            text = "A"
-            textSize = 23f
+        val menu = TextView(this).apply {
+            text = "☰"
+            textSize = 25f
             gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(34, 211, 238), Color.rgb(124, 58, 237), Color.rgb(168, 85, 247))
-            ).apply { cornerRadius = dp(17).toFloat() }
+            setTextColor(white)
+            background = rounded(Color.rgb(37, 51, 99), 40)
         }
-        header.addView(logo, LinearLayout.LayoutParams(dp(46), dp(46)))
-        val identity = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(11), 0, 0, 0)
-        }
-        identity.addView(TextView(this).apply {
+        header.addView(menu, LinearLayout.LayoutParams(dp(52), dp(52)))
+        header.addView(TextView(this).apply {
             text = "ARES"
-            textSize = 20f
-            letterSpacing = 0.10f
+            textSize = 27f
             setTextColor(white)
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-        })
-        identity.addView(TextView(this).apply {
-            text = "NEURAL INTERFACE  •  ONLINE"
-            textSize = 9f
-            letterSpacing = 0.15f
-            setTextColor(muted)
-        })
-        header.addView(identity, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        header.addView(TextView(this).apply {
-            text = "◉ SYSTEM READY"
-            textSize = 10f
-            letterSpacing = 0.06f
-            setTextColor(Color.rgb(105, 231, 183))
-            setPadding(dp(11), dp(8), dp(11), dp(8))
-            background = rounded(Color.rgb(17, 45, 42), 30)
-        })
+            setPadding(dp(16), 0, 0, 0)
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val bell = TextView(this).apply {
+            text = "♧"
+            textSize = 24f
+            gravity = Gravity.CENTER
+            setTextColor(white)
+            background = rounded(Color.rgb(37, 51, 99), 40)
+        }
+        header.addView(bell, LinearLayout.LayoutParams(dp(52), dp(52)))
         root.addView(header)
 
-        // Large voice-first hero area with a central listening control.
-        val hero = LinearLayout(this).apply {
+        val banner = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(15), dp(12), dp(15), dp(12))
+            background = rounded(Color.rgb(24, 57, 82), 22)
+        }
+        banner.addView(TextView(this).apply {
+            text = "✦"
+            textSize = 24f
+            setTextColor(Color.rgb(71, 220, 207))
+            setPadding(0, 0, dp(12), 0)
+        })
+        val bannerText = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        bannerText.addView(TextView(this).apply {
+            text = "ARES voice companion"
+            textSize = 14f
+            setTextColor(white)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        })
+        bannerText.addView(TextView(this).apply {
+            text = "Hands-free mode • mic permission required"
+            textSize = 11f
+            setTextColor(muted)
+        })
+        banner.addView(bannerText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        banner.addView(TextView(this).apply {
+            text = "READY"
+            textSize = 12f
+            setTextColor(Color.rgb(73, 221, 197))
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        })
+        root.addView(banner, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(14) })
+
+        val greeting = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        greeting.addView(TextView(this).apply {
+            text = "Abhi tak jaag rahe ho,\ndost"
+            textSize = 24f
+            setTextColor(white)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        greeting.addView(TextView(this).apply {
+            text = "⚡  ARES\n     ONLINE"
+            textSize = 12f
+            setTextColor(Color.rgb(255, 216, 105))
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(11), dp(14), dp(11))
+            background = rounded(Color.rgb(39, 47, 103), 30)
+        })
+        root.addView(greeting, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(5) })
+
+        val orbArea = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(16), dp(15), dp(16), dp(15))
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(13, 23, 48), Color.rgb(28, 15, 58), Color.rgb(8, 25, 39))
-            ).apply { cornerRadius = dp(28).toFloat(); setStroke(dp(1), Color.rgb(75, 67, 145)) }
+            setPadding(0, dp(7), 0, dp(8))
         }
-        hero.addView(TextView(this).apply {
-            text = "ARES  /  NEURAL CORE"
-            textSize = 11f
-            letterSpacing = 0.18f
-            setTextColor(Color.rgb(178, 163, 255))
-            gravity = Gravity.CENTER
-        })
-        hero.addView(TextView(this).apply {
-            text = "Your world. One command away."
-            textSize = 20f
-            setTextColor(white)
-            gravity = Gravity.CENTER
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setPadding(0, dp(7), 0, dp(3))
-        })
-        hero.addView(TextView(this).apply {
-            text = "Voice interface active • Hindi / Hinglish"
-            textSize = 12f
-            setTextColor(muted)
-            gravity = Gravity.CENTER
-        })
-
         val orbOuter = LinearLayout(this).apply {
             gravity = Gravity.CENTER
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(15, 55, 92), Color.rgb(57, 31, 113), Color.rgb(20, 25, 68))
-            ).apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setStroke(dp(2), Color.rgb(70, 214, 255)) }
-            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(Color.rgb(18, 12, 28))
+                setStroke(dp(5), Color.rgb(210, 69, 112))
+            }
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            elevation = dp(14).toFloat()
         }
-        val orbInner = LinearLayout(this).apply {
+        val orbInner = TextView(this).apply {
+            text = "✧\nARES"
+            textSize = 21f
             gravity = Gravity.CENTER
+            setTextColor(Color.rgb(255, 199, 119))
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(34, 211, 238), Color.rgb(91, 55, 190), Color.rgb(147, 51, 234))
-            ).apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setStroke(dp(2), Color.rgb(190, 155, 255)) }
-            setPadding(dp(9), dp(9), dp(9), dp(9))
-        }
-        val talkButton = TextView(this).apply {
-            text = "◉"
-            textSize = 34f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            contentDescription = "Tap to talk to ARES"
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(34, 211, 238), Color.rgb(124, 58, 237), Color.rgb(168, 85, 247))
+                intArrayOf(Color.rgb(10, 8, 18), Color.rgb(27, 13, 35))
             ).apply { shape = android.graphics.drawable.GradientDrawable.OVAL }
-            elevation = dp(8).toFloat()
+            contentDescription = "Tap to talk to ARES"
             setOnClickListener { startVoiceInput() }
         }
-        orbInner.addView(talkButton, LinearLayout.LayoutParams(dp(76), dp(76)))
-        orbOuter.addView(orbInner, LinearLayout.LayoutParams(dp(96), dp(96)))
-        orbOuter.elevation = dp(12).toFloat()
-        val corePulse = ValueAnimator.ofFloat(0.96f, 1.045f).apply {
-            duration = 1850L
+        orbOuter.addView(orbInner, LinearLayout.LayoutParams(dp(150), dp(150)))
+        orbArea.addView(orbOuter, LinearLayout.LayoutParams(dp(190), dp(190)))
+        val pulse = ValueAnimator.ofFloat(0.97f, 1.035f).apply {
+            duration = 1900L
             repeatMode = ValueAnimator.REVERSE
             repeatCount = ValueAnimator.INFINITE
-            addUpdateListener { animation ->
-                val scale = animation.animatedValue as Float
+            addUpdateListener {
+                val scale = it.animatedValue as Float
                 orbOuter.scaleX = scale
                 orbOuter.scaleY = scale
             }
         }
-        corePulse.start()
-        val innerPulse = ValueAnimator.ofFloat(0.985f, 1.025f).apply {
-            duration = 1250L
-            repeatMode = ValueAnimator.REVERSE
-            repeatCount = ValueAnimator.INFINITE
-            addUpdateListener { animation ->
-                val scale = animation.animatedValue as Float
-                orbInner.scaleX = scale
-                orbInner.scaleY = scale
-            }
-        }
-        innerPulse.start()
-        hero.addView(orbOuter, LinearLayout.LayoutParams(dp(132), dp(132)).apply {
-            topMargin = dp(15)
-            bottomMargin = dp(9)
-        })
-        hero.addView(TextView(this).apply {
-            text = "TAP TO ACTIVATE  •  VOICE LINK"
-            textSize = 10f
-            letterSpacing = 0.18f
-            setTextColor(Color.rgb(196, 184, 255))
-            gravity = Gravity.CENTER
-        })
+        pulse.start()
         status = TextView(this).apply {
-            text = "◉  ARES CORE ONLINE"
-            textSize = 11f
+            text = "●  ARES READY  •  TAP ORB TO SPEAK"
+            textSize = 10f
             gravity = Gravity.CENTER
-            setTextColor(Color.rgb(105, 231, 183))
-            setPadding(0, dp(11), 0, 0)
+            setTextColor(Color.rgb(133, 205, 218))
+            setPadding(0, dp(7), 0, 0)
         }
-        hero.addView(status)
-        root.addView(hero, LinearLayout.LayoutParams(
+        orbArea.addView(status)
+        root.addView(orbArea, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(12) })
+        ))
 
-        val quickTitle = TextView(this).apply {
-            text = "QUICK ACTIONS"
-            textSize = 9f
-            letterSpacing = 0.16f
-            setTextColor(muted)
-            setPadding(dp(3), dp(1), 0, dp(7))
-        }
-        root.addView(quickTitle)
-        val quickScroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            clipToPadding = false
-            setPadding(0, 0, 0, dp(9))
-        }
-        val quick = LinearLayout(this).apply {
+        val shortcuts = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = Gravity.CENTER
         }
-        listOf("Time", "Battery", "Phone Control", "AI Setup", "Clear chat").forEach { label ->
-            val b = Button(this).apply {
-                text = when (label) {
-                    "Time" -> "◷  Time"
-                    "Battery" -> "▰  Battery"
-                    "AI Setup" -> "✦  AI Setup"
-                    "Phone Control" -> "▣  Phone Control"
-                    else -> "⌫  Clear"
-                }
-                isAllCaps = false
-                textSize = 11f
-                setTextColor(Color.rgb(220, 214, 255))
-                background = rounded(Color.rgb(31, 31, 61), 22)
-                setPadding(dp(10), 0, dp(10), 0)
+        listOf("♫  Gaane", "▤  Padhai", "✎  Journal").forEach { label ->
+            val b = TextView(this).apply {
+                text = label
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setTextColor(white)
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                background = rounded(Color.rgb(39, 48, 105), 24)
+                setPadding(dp(5), dp(13), dp(5), dp(13))
                 setOnClickListener {
-                    when (label) {
-                        "Clear chat" -> confirmClearHistory()
-                        "AI Setup" -> configureAiGateway()
-                        "Phone Control" -> openAccessibilitySetup()
-                        else -> handleCommand(label)
+                    val prompt = when {
+                        label.contains("Gaane") -> "Mujhe music recommendations do."
+                        label.contains("Padhai") -> "Meri padhai mein help karo."
+                        else -> "Mera journal shuru karne mein help karo."
                     }
+                    input.setText(prompt)
+                    input.setSelection(input.text.length)
                 }
             }
-            quick.addView(b, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)
-            ).apply { marginEnd = dp(7) })
+            shortcuts.addView(b, LinearLayout.LayoutParams(0, dp(52), 1f).apply {
+                marginEnd = dp(7)
+            })
         }
-        quickScroll.addView(quick)
-        root.addView(quickScroll)
-
-        val conversationHeader = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        conversationHeader.addView(TextView(this).apply {
-            text = "CONVERSATION"
-            textSize = 9f
-            letterSpacing = 0.16f
-            setTextColor(muted)
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        conversationHeader.addView(TextView(this).apply {
-            text = "RECENT MESSAGES"
-            textSize = 8f
-            letterSpacing = 0.08f
-            setTextColor(Color.rgb(119, 112, 164))
-        })
-        root.addView(conversationHeader, LinearLayout.LayoutParams(
+        root.addView(shortcuts, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(7) })
+        ).apply { bottomMargin = dp(9) })
 
-        val scroll = ScrollView(this).apply {
+        val infoCards = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val dateText = SimpleDateFormat("dd", Locale.getDefault()).format(Date())
+        val dayText = SimpleDateFormat("EEE, MMM", Locale.getDefault()).format(Date())
+        val cardData = listOf(
+            "☼  Mausam" to "Weather ke liye\nARES se poochho",
+            "▢  Aaj" to "$dateText\n$dayText",
+            "♥  Mood" to "Kaisa mehsoos\nkar rahe ho?"
+        )
+        cardData.forEachIndexed { index, pair ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(11), dp(12), dp(7), dp(11))
+                background = rounded(Color.rgb(35, 47, 91), 24)
+                setOnClickListener {
+                    val prompt = when (index) {
+                        0 -> "Aaj ka mausam batao."
+                        1 -> "Aaj ki date aur din batao."
+                        else -> "Mujhe apna mood samajhne mein help karo."
+                    }
+                    handleCommand(prompt)
+                }
+            }
+            card.addView(TextView(this).apply {
+                text = pair.first
+                textSize = 11f
+                setTextColor(muted)
+            })
+            card.addView(TextView(this).apply {
+                text = pair.second
+                textSize = 16f
+                setTextColor(white)
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setPadding(0, dp(8), 0, 0)
+            })
+            infoCards.addView(card, LinearLayout.LayoutParams(0, dp(104), 1f).apply {
+                marginEnd = if (index < 2) dp(7) else 0
+            })
+        }
+        root.addView(infoCards, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(10) })
+
+        val chatScroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
-            setPadding(dp(10), dp(9), dp(10), dp(5))
-            background = rounded(Color.rgb(10, 17, 34), 20)
+            setPadding(dp(7), dp(6), dp(7), dp(4))
+            background = rounded(Color.rgb(10, 20, 39), 19)
         }
         chat = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        scroll.addView(chat)
-        root.addView(scroll, LinearLayout.LayoutParams(
+        chatScroll.addView(chat)
+        root.addView(chatScroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-        ).apply { bottomMargin = dp(10) })
+        ).apply { bottomMargin = dp(8) })
 
         val composer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(6), dp(7), dp(6))
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(Color.rgb(17, 31, 54), Color.rgb(35, 22, 65))
-            ).apply { cornerRadius = dp(25).toFloat(); setStroke(dp(1), Color.rgb(69, 83, 145)) }
+            setPadding(dp(8), dp(5), dp(7), dp(5))
+            background = gradient(Color.rgb(19, 34, 66), Color.rgb(36, 26, 73))
         }
         input = EditText(this).apply {
-            hint = "Message ARES..."
+            hint = "ARES se kuchh bhi poochho..."
             textSize = 14f
             setSingleLine(true)
             setTextColor(white)
             setHintTextColor(muted)
-            setPadding(dp(12), 0, dp(8), 0)
+            setPadding(dp(10), 0, dp(7), 0)
             background = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
         }
-        composer.addView(input, LinearLayout.LayoutParams(0, dp(48), 1f))
-        val send = Button(this).apply {
+        composer.addView(input, LinearLayout.LayoutParams(0, dp(47), 1f))
+        val send = TextView(this).apply {
             text = "➤"
-            textSize = 19f
-            isAllCaps = false
+            textSize = 22f
+            gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            background = rounded(Color.rgb(112, 76, 235), 18)
+            background = rounded(Color.rgb(75, 83, 157), 40)
             setOnClickListener {
                 val message = input.text.toString().trim()
                 if (message.isNotEmpty()) {
@@ -352,10 +342,40 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
-        composer.addView(send, LinearLayout.LayoutParams(dp(50), dp(48)).apply {
-            marginStart = dp(5)
-        })
-        root.addView(composer)
+        composer.addView(send, LinearLayout.LayoutParams(dp(48), dp(48)))
+        root.addView(composer, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(8) })
+
+        val nav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(5), dp(7), dp(5), dp(7))
+            background = rounded(Color.rgb(25, 38, 78), 32)
+        }
+        listOf("⌂\nHome", "▣\nScan", "🎙\nTalk", "⚙\nYaadein", "▤\nChat").forEachIndexed { index, label ->
+            val item = TextView(this).apply {
+                text = label
+                textSize = if (index == 2) 19f else 11f
+                gravity = Gravity.CENTER
+                setTextColor(if (index == 2) Color.rgb(110, 222, 255) else muted)
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setPadding(dp(3), dp(5), dp(3), dp(5))
+                setOnClickListener {
+                    when (index) {
+                        2 -> startVoiceInput()
+                        3 -> configureAiGateway()
+                        4 -> {
+                            if (chat.childCount > 0) (chat.parent as? ScrollView)?.fullScroll(View.FOCUS_DOWN)
+                        }
+                        1 -> addMessage("ARES", "Scan feature abhi development mein hai.")
+                        else -> addMessage("ARES", "Home par swagat hai! Bolo, kya karna hai?")
+                    }
+                }
+            }
+            nav.addView(item, LinearLayout.LayoutParams(0, dp(55), 1f))
+        }
+        root.addView(nav)
         setContentView(root)
     }
 
