@@ -469,7 +469,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addMessage("YOU", command)
         val q = command.lowercase(Locale.ROOT)
         val answer = when {
-            q.contains("read screen") || q.contains("screen par kya") || q.contains("screen pe kya") || q.contains("kya dikh raha") || q.contains("screen padho") -> {
+            q.contains("read screen") || q.contains("screen par kya") || q.contains("screen pe kya") ||
+                q.contains("screen pe kya likha") || q.contains("abhi screen par kya") ||
+                q.contains("kya dikh raha") || q.contains("screen padho") || q.contains("screen padh ke bata") -> {
                 val screenText = AresAccessibilityService.readScreen()
                 if (screenText == null) {
                     addMessage("ARES", "Screen samajhne ke liye pehle final setup ke baad Phone Control enable karein.")
@@ -499,6 +501,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val target = command.substringAfter(" ").trim()
                 runAccessibilityCommand("tap", target, "Select kar diya: " + target)
                 return
+            }
+            q.endsWith(" kholo") || q.endsWith(" khol do") ||
+                q.endsWith(" open karo") || q.endsWith(" chalao") || q.endsWith(" launch karo") -> {
+                val appName = command.replace(
+                    Regex("(?i)\\s+(kholo|khol do|open karo|chalao|launch karo)$"), ""
+                ).trim()
+                if (appName.isNotBlank() && launchAppByName(appName)) return
+                "Phone mein $appName naam ka app nahi mila. App ka naam thoda aur clearly bolkar try karein."
             }
             q.startsWith("open instagram") -> {
                 launchKnownApp("instagram")
