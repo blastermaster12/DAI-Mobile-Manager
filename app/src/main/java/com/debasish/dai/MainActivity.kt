@@ -763,10 +763,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     addMessage("ARES", reply)
                     speak(reply)
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 runOnUiThread {
                     status.text = "●  ARES READY"
-                    val error = "AI se connection nahi ho paaya. Internet aur AI Setup mein saved HTTPS backend URL check karein. Local commands ab bhi available hain."
+                    val detail = e.message?.take(180) ?: e.javaClass.simpleName
+                    val error = "ARES AI connection failed: $detail. AI Setup mein URL https://ares-ai-gateway.onrender.com hona chahiye. Local commands ab bhi available hain."
                     addMessage("ARES", error)
                     speak(error)
                 }
