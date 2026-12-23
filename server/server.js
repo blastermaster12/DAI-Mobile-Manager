@@ -114,8 +114,11 @@ app.post("/v1/speech", async (req, res) => {
   }
 
   const heygenKey = process.env.HEYGEN_API_KEY;
-  const heygenVoiceId = process.env.HEYGEN_VOICE_ID || "96a939e9588245358f4970fc83038d08";
+  // Never use the old personal clone here: it is a male voice.
+  // A separate female HeyGen voice may be configured explicitly.
+  const heygenFemaleVoiceId = process.env.HEYGEN_FEMALE_VOICE_ID;
   const heygenModel = process.env.HEYGEN_TTS_MODEL || "heygen-voice-1";
+  const geminiTtsKey = process.env.GEMINI_TTS_API_KEY || "";
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 35_000);
 
@@ -141,8 +144,8 @@ app.post("/v1/speech", async (req, res) => {
   };
 
   try {
-    // Prefer the user's own active HeyGen clone. Keep Gemini as a safe fallback.
-    if (heygenKey) {
+    // Use HeyGen only when a dedicated female voice ID has been configured.
+    if (heygenKey && heygenFemaleVoiceId) {
       try {
         const upstream = await fetch("https://api.heygen.com/v3/models/audio/tts/stream", {
           method: "POST",
@@ -152,7 +155,7 @@ app.post("/v1/speech", async (req, res) => {
             "Accept": "audio/pcm"
           },
           body: JSON.stringify({
-            voice_id: heygenVoiceId,
+            voice_id: heygenFemaleVoiceId,
             model: heygenModel,
             language: "hi",
             text,
@@ -186,24 +189,24 @@ app.post("/v1/speech", async (req, res) => {
       }
     }
 
-    // Gemini fallback remains available if the HeyGen key is not configured or HeyGen is temporarily unavailable.
-    if (!apiKey) {
-      return res.status(503).json({ error: "ARES speech service is not configured." });
+    // Gemini TTS requires a Google AI API key. Keep it separate from the OpenAI-compatible chat key.
+    if (!geminiTtsKey) {
+      return res.status(503).json({ error: "Female speech is not configured. Add GEMINI_TTS_API_KEY or a female HeyGen voice ID." });
     }
 
     const speechModel = process.env.TTS_MODEL || "gemini-2.5-flash-preview-tts";
     const upstream = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(speechModel)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(speechModel)}:generateContent?key=${encodeURIComponent(geminiTtsKey)}`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          contents: [{ parts: [{ text: `Speak in a natural, warm Indian male voice for a personal AI companion. Use fluent Hindi or Hinglish matching the text, smooth conversational pacing, subtle human-like pauses, clear pronunciation, and a calm confident tone. Avoid a robotic or announcer style. Do not translate, paraphrase, or add words. Text: ${text}` }] }],
+          contents: [{ parts: [{ text: `Speak in a natural, warm Indian female voice for a personal AI companion. Use fluent Hindi or Hinglish matching the text, smooth conversational pacing, subtle human-like pauses, clear pronunciation, and a calm confident tone. Avoid a robotic or announcer style. Do not translate, paraphrase, or add words. Text: ${text}` }] }],
           generationConfig: {
             responseModalities: ["AUDIO"],
             speechConfig: {
               voiceConfig: {
-                prebuiltVoiceConfig: { voiceName: "Algieba" }
+                prebuiltVoiceConfig: { voiceName: "Kore" }
               }
             }
           }
