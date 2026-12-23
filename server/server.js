@@ -51,8 +51,8 @@ app.post("/v1/chat", requireClientAuth, async (req, res) => {
   }
 
   const messages = req.body?.messages;
-  if (!Array.isArray(messages) || messages.length < 1 || messages.length > 12) {
-    return res.status(400).json({ error: "Send between 1 and 12 recent messages." });
+  if (!Array.isArray(messages) || messages.length < 1 || messages.length > 40) {
+    return res.status(400).json({ error: "Send between 1 and 40 recent messages." });
   }
 
   const safeMessages = [];
