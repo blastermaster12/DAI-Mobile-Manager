@@ -2,6 +2,7 @@ import express from "express";
 import helmet from "helmet";
 import cors from "cors";
 import rateLimit from "express-rate-limit";
+import { timingSafeEqual } from "node:crypto";
 
 const app = express();
 const port = Number(process.env.PORT || 3000);
@@ -14,16 +15,37 @@ app.use(helmet());
 app.use(cors({
   origin: process.env.ALLOWED_ORIGIN || false,
   methods: ["GET", "POST"],
-  allowedHeaders: ["Content-Type"]
+  allowedHeaders: ["Content-Type", "Authorization"]
 }));
 app.use(express.json({ limit: "32kb" }));
 app.use(rateLimit({ windowMs: 60_000, limit: 20, standardHeaders: "draft-7", legacyHeaders: false }));
 
+// Private app-to-gateway credential. Keep ARES_CLIENT_TOKEN only in Render env
+// and the user's Android Keystore-backed app settings; never place it in source.
+function requireClientAuth(req, res, next) {
+  const expected = process.env.ARES_CLIENT_TOKEN || "";
+  if (!expected) return res.status(503).json({ error: "ARES gateway authentication is not configured." });
+  const header = req.get("authorization") || "";
+  const supplied = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
+  if (!supplied) return res.status(401).json({ error: "ARES app authentication required." });
+  const expectedBytes = Buffer.from(expected, "utf8");
+  const suppliedBytes = Buffer.from(supplied, "utf8");
+  if (expectedBytes.length !== suppliedBytes.length || !timingSafeEqual(expectedBytes, suppliedBytes)) {
+    return res.status(401).json({ error: "Invalid ARES app credential." });
+  }
+  return next();
+}
+
 app.get("/health", (_req, res) => {
-  res.json({ status: "ok", service: "ARES AI gateway", configured: Boolean(apiKey && baseUrl && model) });
+  res.json({
+    status: "ok",
+    service: "ARES AI gateway",
+    configured: Boolean(apiKey && baseUrl && model),
+    authenticationConfigured: Boolean(process.env.ARES_CLIENT_TOKEN)
+  });
 });
 
-app.post("/v1/chat", async (req, res) => {
+app.post("/v1/chat", requireClientAuth, async (req, res) => {
   if (!apiKey || !baseUrl || !model) {
     return res.status(503).json({ error: "ARES AI service is not configured yet." });
   }
@@ -107,7 +129,7 @@ app.post("/v1/chat", async (req, res) => {
 });
 
 
-app.post("/v1/speech", async (req, res) => {
+app.post("/v1/speech", requireClientAuth, async (req, res) => {
   const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
   if (!text || text.length > 1200) {
     return res.status(400).json({ error: "Speech text must be between 1 and 1200 characters." });
