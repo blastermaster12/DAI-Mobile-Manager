@@ -450,7 +450,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val apps = mapOf(
             "instagram" to "com.instagram.android",
             "spotify" to "com.spotify.music",
-            "gmail" to "com.google.android.gm"
+            "gmail" to "com.google.android.gm",
+            "whatsapp" to "com.whatsapp"
         )
         val packageName = apps[name.lowercase(Locale.ROOT)] ?: return false
         val intent = packageManager.getLaunchIntentForPackage(packageName)
@@ -529,11 +530,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
             q.contains("youtube") -> {
-                openWeb("https://www.youtube.com", "YouTube khol raha hoon.")
+                if (!launchAppByName("YouTube")) openWeb("https://www.youtube.com", "YouTube khol raha hoon.")
                 return
             }
             q.contains("whatsapp") -> {
-                openWeb("https://www.whatsapp.com", "WhatsApp kholne ki koshish kar raha hoon.")
+                if (!launchKnownApp("whatsapp")) openWeb("https://www.whatsapp.com", "WhatsApp kholne ki koshish kar raha hoon.")
                 return
             }
             q.contains("browser") || q.contains("google kholo") || q.contains("internet kholo") -> {
