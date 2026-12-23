@@ -200,7 +200,7 @@ app.post("/v1/speech", requireClientAuth, async (req, res) => {
 
     const pcm = Buffer.from(encoded, "base64");
     const mime = audioPart.inlineData.mimeType || "";
-    const rateMatch = mime.match(/rate=(\\d+)/i);
+    const rateMatch = mime.match(/rate=(\d+)/i);
     const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
     const wav = pcmToWav(pcm, sampleRate, 1, 16);
 
