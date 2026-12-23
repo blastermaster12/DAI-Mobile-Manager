@@ -81,6 +81,12 @@ app.post("/v1/chat", async (req, res) => {
     });
 
     if (!upstream.ok) {
+      const providerBody = (await upstream.text()).slice(0, 600);
+      console.error("ARES chat provider error:", JSON.stringify({
+        status: upstream.status,
+        statusText: upstream.statusText,
+        body: providerBody
+      }));
       return res.status(502).json({ error: "AI provider temporarily unavailable." });
     }
     const data = await upstream.json();
@@ -91,6 +97,7 @@ app.post("/v1/chat", async (req, res) => {
     return res.json({ reply: reply.trim() });
   } catch (error) {
     const timedOut = error?.name === "AbortError";
+    console.error("ARES chat gateway error:", error?.name || "Error", error?.message || "unknown error");
     return res.status(timedOut ? 504 : 502).json({
       error: timedOut ? "AI response timed out. Please try again." : "Could not reach the AI provider."
     });
