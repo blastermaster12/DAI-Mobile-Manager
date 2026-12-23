@@ -215,12 +215,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        listOf("Time", "Battery", "AI Setup", "Clear chat").forEach { label ->
+        listOf("Time", "Battery", "Phone Control", "AI Setup", "Clear chat").forEach { label ->
             val b = Button(this).apply {
                 text = when (label) {
                     "Time" -> "◷  Time"
                     "Battery" -> "▰  Battery"
                     "AI Setup" -> "✦  AI Setup"
+                    "Phone Control" -> "▣  Phone Control"
                     else -> "⌫  Clear"
                 }
                 isAllCaps = false
@@ -232,6 +233,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     when (label) {
                         "Clear chat" -> confirmClearHistory()
                         "AI Setup" -> configureAiGateway()
+                        "Phone Control" -> openAccessibilitySetup()
                         else -> handleCommand(label)
                     }
                 }
@@ -380,12 +382,98 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .show()
     }
 
+
+    private fun openAccessibilitySetup() {
+        if (AresAccessibilityService.isEnabledInSession()) {
+            addMessage("ARES", "Phone Control active hai. Aap bol sakte hain: screen par kya hai, neeche scroll karo, back jao, ya home kholo.")
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Enable ARES Phone Control")
+            .setMessage("Screen text read karne aur aapke explicit navigation commands chalane ke liye Android Accessibility permission zaroori hai. ARES screen text sirf tab read karega jab aap kahenge; passwords ya screen recordings collect nahi hoti. Agli screen par ARES Phone Control manually ON karein.")
+            .setNegativeButton("Not now", null)
+            .setPositiveButton("Open settings") { _, _ ->
+                try { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                catch (_: Exception) { addMessage("ARES", "Accessibility settings open nahi ho paayi.") }
+            }
+            .show()
+    }
+
+    private fun runAccessibilityCommand(action: String, target: String = "", success: String) {
+        if (!AresAccessibilityService.isEnabledInSession()) {
+            addMessage("ARES", "Phone Control abhi enabled nahi hai. Quick Actions mein Phone Control par tap karke ARES Phone Control ON karein.")
+            return
+        }
+        val done = AresAccessibilityService.act(action, target)
+        addMessage("ARES", if (done) success else "Ye action current screen par perform nahi ho paaya.")
+        if (done && action != "home" && action != "back") speak(success)
+    }
+
+    private fun launchKnownApp(name: String): Boolean {
+        val apps = mapOf(
+            "instagram" to "com.instagram.android",
+            "spotify" to "com.spotify.music",
+            "gmail" to "com.google.android.gm"
+        )
+        val packageName = apps[name.lowercase(Locale.ROOT)] ?: return false
+        val intent = packageManager.getLaunchIntentForPackage(packageName)
+        if (intent == null) {
+            addMessage("ARES", "$name app phone mein installed nahi mili.")
+            return true
+        }
+        launchIntent(intent, "$name khol raha hoon.")
+        return true
+    }
+
     private fun handleCommand(raw: String) {
         val command = raw.trim()
         if (command.isEmpty()) return
         addMessage("YOU", command)
         val q = command.lowercase(Locale.ROOT)
         val answer = when {
+            q.contains("read screen") || q.contains("screen par kya") || q.contains("screen pe kya") || q.contains("kya dikh raha") || q.contains("screen padho") -> {
+                val screenText = AresAccessibilityService.readScreen()
+                if (screenText == null) addMessage("ARES", "Screen samajhne ke liye pehle Phone Control enable karein.")
+                else {
+                    val summary = "Screen par ye text dikh raha hai: " + screenText
+                    addMessage("ARES", summary)
+                    speak(summary)
+                }
+                return
+            }
+            q == "back" || q.contains("go back") || q.contains("peeche jao") -> {
+                runAccessibilityCommand("back", success = "Pichhli screen par ja raha hoon.")
+                return
+            }
+            q == "home" || q.contains("home screen kholo") || q.contains("ghar jao") -> {
+                runAccessibilityCommand("home", success = "Home screen khol raha hoon.")
+                return
+            }
+            q.contains("scroll down") || q.contains("neeche scroll") -> {
+                runAccessibilityCommand("scroll_down", success = "Neeche scroll kar diya.")
+                return
+            }
+            q.contains("scroll up") || q.contains("upar scroll") -> {
+                runAccessibilityCommand("scroll_up", success = "Upar scroll kar diya.")
+                return
+            }
+            q.startsWith("tap ") || q.startsWith("click ") -> {
+                val target = command.substringAfter(" ").trim()
+                runAccessibilityCommand("tap", target, "Select kar diya: " + target)
+                return
+            }
+            q.startsWith("open instagram") -> {
+                launchKnownApp("instagram")
+                return
+            }
+            q.startsWith("open spotify") -> {
+                launchKnownApp("spotify")
+                return
+            }
+            q.startsWith("open gmail") -> {
+                launchKnownApp("gmail")
+                return
+            }
             q.contains("time") || q.contains("samay") || q == "समय" ->
                 "Abhi time " + SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date()) + " hai."
             q.contains("date") || q.contains("tarikh") || q.contains("tareekh") || q == "तारीख" ->
