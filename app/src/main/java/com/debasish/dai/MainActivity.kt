@@ -1116,12 +1116,14 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
     private fun speak(message: String) {
         val base = getSharedPreferences("ares_settings", MODE_PRIVATE)
             .getString("gateway_url", "")?.trim()?.trimEnd('/') ?: ""
-        if (base.isBlank() || message.isBlank()) {
+        if (message.isBlank()) return
+        if (base.isBlank()) {
             speakWithDeviceVoice(message)
             return
         }
 
-        // Natural Gemini speech is generated on the secure gateway; API keys never enter the APK.
+        // Keep the configured HeyGen female voice consistent. Do not silently switch
+        // to the phone's system voice when the network speech service is unavailable.
         networkExecutor.execute {
             var connection: HttpURLConnection? = null
             try {
@@ -1135,7 +1137,7 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
                 }
                 val payload = JSONObject().put("text", message.take(1200)).toString()
                 connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-                if (connection.responseCode !in 200..299) throw IllegalStateException("Speech service unavailable")
+                if (connection.responseCode !in 200..299) throw IllegalStateException("Female voice service unavailable")
                 val audioFile = File(cacheDir, "ares-natural-voice.wav")
                 connection.inputStream.use { input ->
                     audioFile.outputStream().use { output -> input.copyTo(output) }
@@ -1144,15 +1146,22 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
                     try {
                         naturalPlayer?.release()
                         naturalPlayer = MediaPlayer().apply {
+                            setAudioAttributes(
+                                android.media.AudioAttributes.Builder()
+                                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                                    .build()
+                            )
                             setDataSource(audioFile.absolutePath)
                             setOnCompletionListener { player ->
                                 player.release()
                                 if (naturalPlayer === player) naturalPlayer = null
+                                status.text = "●  ARES READY"
                             }
                             setOnErrorListener { player, _, _ ->
                                 player.release()
                                 if (naturalPlayer === player) naturalPlayer = null
-                                speakWithDeviceVoice(message)
+                                status.text = "●  ARES VOICE UNAVAILABLE"
                                 true
                             }
                             prepare()
@@ -1160,11 +1169,11 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
                         }
                         status.text = "●  ARES SPEAKING"
                     } catch (_: Exception) {
-                        speakWithDeviceVoice(message)
+                        status.text = "●  ARES VOICE UNAVAILABLE"
                     }
                 }
             } catch (_: Exception) {
-                runOnUiThread { speakWithDeviceVoice(message) }
+                runOnUiThread { status.text = "●  ARES VOICE UNAVAILABLE • TRY AGAIN" }
             } finally {
                 connection?.disconnect()
             }
