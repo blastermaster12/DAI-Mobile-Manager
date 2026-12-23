@@ -140,7 +140,6 @@ app.post("/v1/speech", requireClientAuth, async (req, res) => {
   // A separate female HeyGen voice may be configured explicitly.
   const heygenFemaleVoiceId = process.env.HEYGEN_FEMALE_VOICE_ID || "a6c1d74d3de6432db8cfb3c6248dda98"; // HeyGen public Hindi female voice: Vandana - Warm & Friendly
   const heygenModel = process.env.HEYGEN_TTS_MODEL || "heygen-voice-1";
-  const geminiTtsKey = process.env.GEMINI_TTS_API_KEY || "";
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 35_000);
 
@@ -207,57 +206,12 @@ app.post("/v1/speech", requireClientAuth, async (req, res) => {
         return res.status(200).send(wav);
       } catch (heygenError) {
         if (heygenError?.name === "AbortError") throw heygenError;
-        console.error("HeyGen speech unavailable; falling back to Gemini:", heygenError?.message || "unknown error");
+        console.error("HeyGen speech unavailable; keeping the configured ARES voice consistent:", heygenError?.message || "unknown error");
+        return res.status(502).json({ error: "ARES female voice is temporarily unavailable. Please try again shortly." });
       }
     }
 
-    // Gemini TTS requires a Google AI API key. Keep it separate from the OpenAI-compatible chat key.
-    if (!geminiTtsKey) {
-      return res.status(503).json({ error: "Female speech is not configured. Add GEMINI_TTS_API_KEY or a female HeyGen voice ID." });
-    }
-
-    const speechModel = process.env.TTS_MODEL || "gemini-2.5-flash-preview-tts";
-    const upstream = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(speechModel)}:generateContent?key=${encodeURIComponent(geminiTtsKey)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: `Speak in a natural, warm Indian female voice for a personal AI companion. Use fluent Hindi or Hinglish matching the text, smooth conversational pacing, subtle human-like pauses, clear pronunciation, and a calm confident tone. Avoid a robotic or announcer style. Do not translate, paraphrase, or add words. Text: ${text}` }] }],
-          generationConfig: {
-            responseModalities: ["AUDIO"],
-            speechConfig: {
-              voiceConfig: {
-                prebuiltVoiceConfig: { voiceName: "Kore" }
-              }
-            }
-          }
-        }),
-        signal: controller.signal
-      }
-    );
-
-    if (!upstream.ok) {
-      return res.status(502).json({ error: "Speech generation is temporarily unavailable." });
-    }
-
-    const data = await upstream.json();
-    const audioPart = data?.candidates?.[0]?.content?.parts?.find(part => part?.inlineData?.data);
-    const encoded = audioPart?.inlineData?.data;
-    if (typeof encoded !== "string") {
-      return res.status(502).json({ error: "Speech provider returned no audio." });
-    }
-
-    const pcm = Buffer.from(encoded, "base64");
-    const mime = audioPart.inlineData.mimeType || "";
-    const rateMatch = mime.match(/rate=(\d+)/i);
-    const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
-    const wav = pcmToWav(pcm, sampleRate, 1, 16);
-
-    res.set("Content-Type", "audio/wav");
-    res.set("Cache-Control", "no-store");
-    res.set("X-ARES-Voice", "gemini-fallback");
-    return res.status(200).send(wav);
+    return res.status(503).json({ error: "ARES female voice is not configured. Check the HeyGen voice setup." });
   } catch (error) {
     const timedOut = error?.name === "AbortError";
     return res.status(timedOut ? 504 : 502).json({
