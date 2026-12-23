@@ -29,6 +29,7 @@ import android.text.InputType
 import android.text.InputFilter
 import android.util.Base64
 import androidx.biometric.BiometricPrompt
+import androidx.fragment.app.FragmentActivity
 import androidx.core.content.ContextCompat
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -45,7 +46,7 @@ import java.util.concurrent.Executors
 import org.json.JSONArray
 import org.json.JSONObject
 
-class MainActivity : Activity(), TextToSpeech.OnInitListener {
+class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
     private lateinit var chat: LinearLayout
     private lateinit var status: TextView
     private lateinit var input: EditText
