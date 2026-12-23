@@ -868,7 +868,7 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
             if (sender == "YOU" || sender == "ARES") {
                 messages.put(JSONObject()
                     .put("role", if (sender == "YOU") "user" else "assistant")
-                    .put("content", content.take(1800)))
+                    .put("content", content.take(900)))
             }
         }
 
