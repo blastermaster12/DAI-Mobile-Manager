@@ -12,6 +12,18 @@
         android:label="ARES"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="false">
+        <service
+            android:name=".AresAccessibilityService"
+            android:label="ARES Phone Control"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/ares_accessibility_service" />
+        </service>
         <activity
             android:name=".MainActivity"
             android:exported="true">
