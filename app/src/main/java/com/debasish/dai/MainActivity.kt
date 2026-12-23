@@ -105,7 +105,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(dp(16), 0, 0, 0)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         val bell = TextView(this).apply {
-            text = "♧"
+            text = "🔔"
             textSize = 24f
             gravity = Gravity.CENTER
             setTextColor(white)
@@ -128,13 +128,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
         val bannerText = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         bannerText.addView(TextView(this).apply {
-            text = "ARES voice companion"
+            text = "ARES • Personal AI Companion"
             textSize = 14f
             setTextColor(white)
             typeface = android.graphics.Typeface.DEFAULT_BOLD
         })
         bannerText.addView(TextView(this).apply {
-            text = "Hands-free mode • mic permission required"
+            text = "Baat karo, commands do aur ARES se help lo"
             textSize = 11f
             setTextColor(muted)
         })
@@ -160,7 +160,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             typeface = android.graphics.Typeface.DEFAULT_BOLD
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         greeting.addView(TextView(this).apply {
-            text = "⚡  ARES\n     ONLINE"
+            text = "⚡\n3\nEnergy"
             textSize = 12f
             setTextColor(Color.rgb(255, 216, 105))
             gravity = Gravity.CENTER
@@ -213,7 +213,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         pulse.start()
         status = TextView(this).apply {
-            text = "●  ARES READY  •  TAP ORB TO SPEAK"
+            text = "●  ARES READY  •  TAP TO TALK"
             textSize = 10f
             gravity = Gravity.CENTER
             setTextColor(Color.rgb(133, 205, 218))
@@ -319,7 +319,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             background = gradient(Color.rgb(19, 34, 66), Color.rgb(36, 26, 73))
         }
         input = EditText(this).apply {
-            hint = "ARES se kuchh bhi poochho..."
+            hint = "ARES se kuch bhi poochho..."
             textSize = 14f
             setSingleLine(true)
             setTextColor(white)
@@ -358,9 +358,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 text = label
                 textSize = if (index == 2) 19f else 11f
                 gravity = Gravity.CENTER
-                setTextColor(if (index == 2) Color.rgb(110, 222, 255) else muted)
+                setTextColor(if (index == 2) Color.WHITE else muted)
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
                 setPadding(dp(3), dp(5), dp(3), dp(5))
+                if (index == 2) {
+                    background = rounded(Color.rgb(54, 143, 235), 40)
+                    elevation = dp(12).toFloat()
+                    textSize = 22f
+                }
                 setOnClickListener {
                     when (index) {
                         2 -> startVoiceInput()
@@ -832,7 +837,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (!SpeechRecognizer.isRecognitionAvailable(this)) return
         speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
         speechRecognizer?.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) { status.text = "●  LISTENING..." }
+            override fun onReadyForSpeech(params: Bundle?) { status.text = "●  SUN RAHI HOON..." }
             override fun onBeginningOfSpeech() { status.text = "●  HEARING YOUR VOICE" }
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
