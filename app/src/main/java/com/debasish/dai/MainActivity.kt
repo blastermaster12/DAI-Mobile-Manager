@@ -896,14 +896,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             engine.language = Locale("hi", "IN")
             engine.setSpeechRate(0.94f)
             engine.setPitch(0.92f)
-            // Prefer an installed Hindi-India voice tagged male; fall back safely.
+            // Prefer a Hindi-India voice explicitly tagged female by the installed TTS engine.
+            // Voice gender metadata is provider-dependent, so retain the engine's Hindi default if absent.
             val hindiVoices = engine.voices?.filter {
-                it.locale.language == "hi" && it.locale.country == "IN"
+                it.locale.language == "hi" && (it.locale.country == "IN" || it.locale.country.isBlank())
             } ?: emptyList()
-            val preferred = hindiVoices.firstOrNull { voice ->
-                voice.features?.any { it.contains("male", ignoreCase = true) } == true
-            } ?: hindiVoices.firstOrNull()
-            if (preferred != null) engine.voice = preferred
+            val preferredFemale = hindiVoices.firstOrNull { voice ->
+                voice.features?.any { it.contains("female", ignoreCase = true) } == true ||
+                    voice.name.contains("female", ignoreCase = true)
+            }
+            if (preferredFemale != null) engine.voice = preferredFemale
         }
     }
 
