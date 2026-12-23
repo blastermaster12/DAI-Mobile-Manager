@@ -31,6 +31,13 @@ import android.util.Base64
 import androidx.biometric.BiometricPrompt
 import androidx.fragment.app.FragmentActivity
 import androidx.core.content.ContextCompat
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.crypto.SecretKeyFactory
@@ -672,45 +679,105 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
         speak(answer)
     }
 
+    private fun saveGatewayToken(token: String) {
+        val alias = "ARES_GATEWAY_TOKEN_KEY"
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val secretKey = (keyStore.getKey(alias, null) as? SecretKey) ?: run {
+            val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+            generator.init(
+                KeyGenParameterSpec.Builder(
+                    alias,
+                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+                ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setRandomizedEncryptionRequired(true)
+                    .build()
+            )
+            generator.generateKey()
+        }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey)
+        val encrypted = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
+        getSharedPreferences("ares_settings", MODE_PRIVATE).edit()
+            .putString("gateway_token_iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+            .putString("gateway_token_data", Base64.encodeToString(encrypted, Base64.NO_WRAP))
+            .apply()
+    }
+
+    private fun loadGatewayToken(): String {
+        return try {
+            val prefs = getSharedPreferences("ares_settings", MODE_PRIVATE)
+            val ivText = prefs.getString("gateway_token_iv", null) ?: return ""
+            val dataText = prefs.getString("gateway_token_data", null) ?: return ""
+            val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            val key = keyStore.getKey("ARES_GATEWAY_TOKEN_KEY", null) as? SecretKey ?: return ""
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, Base64.decode(ivText, Base64.NO_WRAP)))
+            String(cipher.doFinal(Base64.decode(dataText, Base64.NO_WRAP)), Charsets.UTF_8)
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    private fun clearGatewayToken() {
+        getSharedPreferences("ares_settings", MODE_PRIVATE).edit()
+            .remove("gateway_token_iv").remove("gateway_token_data").apply()
+        try {
+            KeyStore.getInstance("AndroidKeyStore").apply {
+                load(null)
+                deleteEntry("ARES_GATEWAY_TOKEN_KEY")
+            }
+        } catch (_: Exception) { }
+    }
+
     private fun configureAiGateway() {
         val saved = getSharedPreferences("ares_settings", MODE_PRIVATE)
             .getString("gateway_url", "") ?: ""
         val field = EditText(this).apply {
             setSingleLine(true)
-            hint = "https://your-ares-service.onrender.com"
+            hint = "https://ares-ai-gateway.onrender.com"
             setText(saved)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        val tokenField = EditText(this).apply {
+            setSingleLine(true)
+            hint = "ARES app access token"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), 0)
             addView(field)
+            addView(tokenField)
             addView(TextView(this@MainActivity).apply {
-                text = "Sirf apne deployed HTTPS backend ka URL dein. API key yahan mat daalein."
+                text = "HTTPS backend URL aur ARES app token dein. Token Android Keystore se encrypt hoke save hoga. OpenAI/HeyGen API keys yahan kabhi mat daalein."
                 textSize = 12f
                 setTextColor(muted)
                 setPadding(0, dp(8), 0, 0)
             })
         }
         AlertDialog.Builder(this)
-            .setTitle("Connect ARES AI")
+            .setTitle("Connect Secure ARES AI")
             .setView(container)
             .setNegativeButton("Cancel", null)
             .setNeutralButton("Disconnect") { _, _ ->
-                getSharedPreferences("ares_settings", MODE_PRIVATE).edit()
-                    .remove("gateway_url").apply()
-                addMessage("ARES", "AI gateway disconnect kar diya. Local commands ab bhi kaam karenge.")
+                getSharedPreferences("ares_settings", MODE_PRIVATE).edit().remove("gateway_url").apply()
+                clearGatewayToken()
+                addMessage("ARES", "Secure AI gateway disconnect kar diya. Local commands ab bhi kaam karenge.")
             }
             .setPositiveButton("Save") { _, _ ->
                 val value = field.text.toString().trim().trimEnd('/')
-                if (value.isBlank()) {
-                    addMessage("ARES", "Backend URL blank hai. AI connect nahi hua.")
-                } else if (!value.startsWith("https://") || value.contains(" ")) {
-                    addMessage("ARES", "Security ke liye valid HTTPS URL zaroori hai.")
+                val token = tokenField.text.toString().trim()
+                if (value.isBlank() || !value.startsWith("https://") || value.contains(" ")) {
+                    addMessage("ARES", "Valid HTTPS backend URL zaroori hai.")
+                } else if (token.isBlank() && loadGatewayToken().isBlank()) {
+                    addMessage("ARES", "ARES app token missing hai. Render se ARES_CLIENT_TOKEN lekar yahan paste karein.")
                 } else {
                     getSharedPreferences("ares_settings", MODE_PRIVATE).edit()
                         .putString("gateway_url", value).apply()
-                    addMessage("ARES", "Backend URL save ho gaya. Connection agle AI sawaal par test hoga.")
+                    if (token.isNotBlank()) saveGatewayToken(token)
+                    addMessage("ARES", "Secure gateway details save ho gaye. Agle AI request par authentication test hoga.")
                 }
             }
             .show()
@@ -719,8 +786,8 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
     private fun requestAiReply(userMessage: String, screenContext: String? = null) {
         val base = getSharedPreferences("ares_settings", MODE_PRIVATE)
             .getString("gateway_url", "")?.trim()?.trimEnd('/') ?: ""
-        if (base.isBlank()) {
-            val reply = "Is sawaal ke liye mujhe online AI chahiye. AI Setup mein apne deployed ARES backend ka HTTPS URL connect karein. Tab tak meri local commands kaam karti rahengi."
+        if (base.isBlank() || loadGatewayToken().isBlank()) {
+            val reply = "Secure AI connect karne ke liye AI Setup mein HTTPS URL aur ARES app token save karein. Local commands ab bhi kaam karti rahengi."
             addMessage("ARES", reply)
             speak(reply)
             return
@@ -751,6 +818,7 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
                     readTimeout = 30000
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Authorization", "Bearer " + loadGatewayToken())
                 }
                 val payloadObject = JSONObject().put("messages", messages)
                 if (!screenContext.isNullOrBlank()) payloadObject.put("screenContext", screenContext.take(3500))
@@ -908,6 +976,7 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
                     readTimeout = 40000
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Authorization", "Bearer " + loadGatewayToken())
                 }
                 val payload = JSONObject().put("text", message.take(1200)).toString()
                 connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
