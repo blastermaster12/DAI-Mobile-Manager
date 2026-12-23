@@ -895,7 +895,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val engine = tts ?: return
             engine.language = Locale("hi", "IN")
             engine.setSpeechRate(0.94f)
-            engine.setPitch(0.92f)
+            engine.setPitch(1.06f)
             // Prefer a Hindi-India voice explicitly tagged female by the installed TTS engine.
             // Voice gender metadata is provider-dependent, so retain the engine's Hindi default if absent.
             val hindiVoices = engine.voices?.filter {
@@ -969,7 +969,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun speakWithDeviceVoice(message: String) {
         if (ttsReady) {
             tts?.setSpeechRate(0.94f)
-            tts?.setPitch(0.92f)
+            tts?.setPitch(1.06f)
             tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "ARES_REPLY")
         }
     }
