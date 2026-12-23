@@ -17,7 +17,7 @@ app.use(cors({
   methods: ["GET", "POST"],
   allowedHeaders: ["Content-Type", "Authorization"]
 }));
-app.use(express.json({ limit: "32kb" }));
+app.use(express.json({ limit: "48kb" }));
 app.use(rateLimit({ windowMs: 60_000, limit: 20, standardHeaders: "draft-7", legacyHeaders: false }));
 
 // Private app-to-gateway credential. Keep ARES_CLIENT_TOKEN only in Render env
