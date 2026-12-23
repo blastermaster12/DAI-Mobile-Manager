@@ -97,6 +97,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             background = rounded(Color.rgb(37, 51, 99), 40)
         }
         header.addView(menu, LinearLayout.LayoutParams(dp(52), dp(52)))
+        menu.setOnClickListener { showHomeMenu() }
         header.addView(TextView(this).apply {
             text = "ARES"
             textSize = 27f
@@ -112,6 +113,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             background = rounded(Color.rgb(37, 51, 99), 40)
         }
         header.addView(bell, LinearLayout.LayoutParams(dp(52), dp(52)))
+        bell.setOnClickListener { showNotifications() }
         root.addView(header)
 
         val banner = LinearLayout(this).apply {
@@ -238,13 +240,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 background = rounded(Color.rgb(39, 48, 105), 24)
                 setPadding(dp(5), dp(13), dp(5), dp(13))
                 setOnClickListener {
-                    val prompt = when {
-                        label.contains("Gaane") -> "Mujhe music recommendations do."
-                        label.contains("Padhai") -> "Meri padhai mein help karo."
-                        else -> "Mera journal shuru karne mein help karo."
+                    when {
+                        label.contains("Gaane") -> openFeature("Gaane", "Music recommendations aur playlists ke liye ARES se baat karein.", "Mujhe music recommendations do.")
+                        label.contains("Padhai") -> openFeature("Padhai", "Topics samjhein, notes banayein aur quiz practice karein.", "Meri padhai mein help karo.")
+                        else -> openFeature("Journal", "Apne thoughts aur aaj ke experiences likhna shuru karein.", "Mera journal shuru karo.")
                     }
-                    input.setText(prompt)
-                    input.setSelection(input.text.length)
                 }
             }
             shortcuts.addView(b, LinearLayout.LayoutParams(0, dp(52), 1f).apply {
@@ -369,11 +369,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 setOnClickListener {
                     when (index) {
                         2 -> startVoiceInput()
-                        3 -> configureAiGateway()
+                        3 -> openFeature("Yaadein", "Aapki saved conversation history yahan available hai.", "Meri saved yaadein dikhao.")
                         4 -> {
                             if (chat.childCount > 0) (chat.parent as? ScrollView)?.fullScroll(View.FOCUS_DOWN)
                         }
-                        1 -> addMessage("ARES", "Scan feature abhi development mein hai.")
+                        1 -> openFeature("Scan", "Scan feature abhi available nahi hai. ARES se scan ke baare mein help le sakte hain.", "Mujhe scan feature ke baare mein batao.")
                         else -> addMessage("ARES", "Home par swagat hai! Bolo, kya karna hai?")
                     }
                 }
@@ -382,6 +382,34 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         root.addView(nav)
         setContentView(root)
+    }
+
+    private fun openFeature(title: String, description: String, prompt: String) {
+        AlertDialog.Builder(this).setTitle(title).setMessage(description)
+            .setNegativeButton("Baad mein", null)
+            .setPositiveButton("Chat mein kholo") { _, _ ->
+                input.setText(prompt)
+                input.setSelection(input.text.length)
+                input.requestFocus()
+            }.show()
+    }
+
+    private fun showNotifications() {
+        AlertDialog.Builder(this).setTitle("Notifications")
+            .setMessage("Abhi koi nayi notification nahi hai. ARES ready hai!")
+            .setPositiveButton("Theek hai", null).show()
+    }
+
+    private fun showHomeMenu() {
+        val options = arrayOf("AI Setup", "Phone Control", "Chat history clear karo", "Help")
+        AlertDialog.Builder(this).setTitle("ARES Menu").setItems(options) { _, which ->
+            when (which) {
+                0 -> configureAiGateway()
+                1 -> openAccessibilitySetup()
+                2 -> confirmClearHistory()
+                else -> openFeature("ARES Help", "Mic se bol sakte hain ya chat mein type kar sakte hain. ARES time, date, battery, search, apps, Maps, alarm aur settings commands support karta hai.", "ARES mujhe kya-kya kar sakta hai?")
+            }
+        }.show()
     }
 
     private fun addMessage(sender: String, message: String, persist: Boolean = true) {
