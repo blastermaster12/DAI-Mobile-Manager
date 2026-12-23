@@ -463,7 +463,7 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
 
     private fun saveConversation() {
         val history = JSONArray()
-        val first = (chat.childCount - 80).coerceAtLeast(0)
+        val first = (chat.childCount - 200).coerceAtLeast(0)
         for (i in first until chat.childCount) {
             val bubble = chat.getChildAt(i) as? LinearLayout ?: continue
             if (bubble.childCount < 2) continue
@@ -480,7 +480,7 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
             .getString("history", null) ?: return
         try {
             val history = JSONArray(saved)
-            val start = (history.length() - 80).coerceAtLeast(0)
+            val start = (history.length() - 200).coerceAtLeast(0)
             for (i in start until history.length()) {
                 val item = history.getJSONObject(i)
                 addMessage(item.optString("sender", "ARES"), item.optString("message", ""), false)
@@ -859,7 +859,7 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
 
         val endpoint = if (base.endsWith("/v1/chat")) base else "$base/v1/chat"
         val messages = JSONArray()
-        val first = (chat.childCount - 12).coerceAtLeast(0)
+        val first = (chat.childCount - 40).coerceAtLeast(0)
         for (i in first until chat.childCount) {
             val bubble = chat.getChildAt(i) as? LinearLayout ?: continue
             if (bubble.childCount < 2) continue
@@ -868,7 +868,7 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
             if (sender == "YOU" || sender == "ARES") {
                 messages.put(JSONObject()
                     .put("role", if (sender == "YOU") "user" else "assistant")
-                    .put("content", content))
+                    .put("content", content.take(1800)))
             }
         }
 
