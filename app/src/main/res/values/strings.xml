@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ares_accessibility_description">ARES reads visible screen text only when you ask and performs navigation actions you request.</string>
+</resources>
