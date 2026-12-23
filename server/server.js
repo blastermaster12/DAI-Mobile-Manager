@@ -101,19 +101,90 @@ app.post("/v1/chat", async (req, res) => {
 
 
 app.post("/v1/speech", async (req, res) => {
-  if (!apiKey) {
-    return res.status(503).json({ error: "ARES speech service is not configured." });
-  }
-
   const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
   if (!text || text.length > 1200) {
     return res.status(400).json({ error: "Speech text must be between 1 and 1200 characters." });
   }
 
-  const speechModel = process.env.TTS_MODEL || "gemini-2.5-flash-preview-tts";
+  const heygenKey = process.env.HEYGEN_API_KEY;
+  const heygenVoiceId = process.env.HEYGEN_VOICE_ID || "96a939e9588245358f4970fc83038d08";
+  const heygenModel = process.env.HEYGEN_TTS_MODEL || "heygen-voice-1";
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 35_000);
+
+  const pcmToWav = (pcm, sampleRate = 24000, channels = 1, bitsPerSample = 16) => {
+    const blockAlign = channels * bitsPerSample / 8;
+    const byteRate = sampleRate * blockAlign;
+    const wav = Buffer.alloc(44 + pcm.length);
+    wav.write("RIFF", 0);
+    wav.writeUInt32LE(36 + pcm.length, 4);
+    wav.write("WAVE", 8);
+    wav.write("fmt ", 12);
+    wav.writeUInt32LE(16, 16);
+    wav.writeUInt16LE(1, 20);
+    wav.writeUInt16LE(channels, 22);
+    wav.writeUInt32LE(sampleRate, 24);
+    wav.writeUInt32LE(byteRate, 28);
+    wav.writeUInt16LE(blockAlign, 32);
+    wav.writeUInt16LE(bitsPerSample, 34);
+    wav.write("data", 36);
+    wav.writeUInt32LE(pcm.length, 40);
+    pcm.copy(wav, 44);
+    return wav;
+  };
+
   try {
+    // Prefer the user's own active HeyGen clone. Keep Gemini as a safe fallback.
+    if (heygenKey) {
+      try {
+        const upstream = await fetch("https://api.heygen.com/v3/models/audio/tts/stream", {
+          method: "POST",
+          headers: {
+            "x-api-key": heygenKey,
+            "Content-Type": "application/json",
+            "Accept": "audio/pcm"
+          },
+          body: JSON.stringify({
+            voice_id: heygenVoiceId,
+            model: heygenModel,
+            language: "hi",
+            text,
+            output_format: {
+              encoding: "pcm",
+              sample_rate_hertz: 24000,
+              bit_depth: 16,
+              num_channels: 1
+            },
+            with_timestamps: false
+          }),
+          signal: controller.signal
+        });
+
+        if (!upstream.ok) {
+          // Do not expose provider details or credentials to the Android app.
+          throw new Error(`HeyGen speech request failed with HTTP ${upstream.status}`);
+        }
+
+        const pcm = Buffer.from(await upstream.arrayBuffer());
+        if (pcm.length < 64) throw new Error("HeyGen returned an empty audio stream");
+
+        const wav = pcmToWav(pcm, 24000, 1, 16);
+        res.set("Content-Type", "audio/wav");
+        res.set("Cache-Control", "no-store");
+        res.set("X-ARES-Voice", "heygen-clone");
+        return res.status(200).send(wav);
+      } catch (heygenError) {
+        if (heygenError?.name === "AbortError") throw heygenError;
+        console.error("HeyGen speech unavailable; falling back to Gemini:", heygenError?.message || "unknown error");
+      }
+    }
+
+    // Gemini fallback remains available if the HeyGen key is not configured or HeyGen is temporarily unavailable.
+    if (!apiKey) {
+      return res.status(503).json({ error: "ARES speech service is not configured." });
+    }
+
+    const speechModel = process.env.TTS_MODEL || "gemini-2.5-flash-preview-tts";
     const upstream = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(speechModel)}:generateContent?key=${encodeURIComponent(apiKey)}`,
       {
@@ -135,48 +206,30 @@ app.post("/v1/speech", async (req, res) => {
     );
 
     if (!upstream.ok) {
-      // Do not expose provider response details or credentials to the app.
-      return res.status(502).json({ error: "Gemini speech generation is temporarily unavailable." });
+      return res.status(502).json({ error: "Speech generation is temporarily unavailable." });
     }
 
     const data = await upstream.json();
     const audioPart = data?.candidates?.[0]?.content?.parts?.find(part => part?.inlineData?.data);
     const encoded = audioPart?.inlineData?.data;
     if (typeof encoded !== "string") {
-      return res.status(502).json({ error: "Gemini returned no speech audio." });
+      return res.status(502).json({ error: "Speech provider returned no audio." });
     }
 
     const pcm = Buffer.from(encoded, "base64");
     const mime = audioPart.inlineData.mimeType || "";
-    const rateMatch = mime.match(/rate=(\\d+)/i);
+    const rateMatch = mime.match(/rate=(\d+)/i);
     const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
-    const channels = 1;
-    const bitsPerSample = 16;
-    const blockAlign = channels * bitsPerSample / 8;
-    const byteRate = sampleRate * blockAlign;
-    const wav = Buffer.alloc(44 + pcm.length);
-    wav.write("RIFF", 0);
-    wav.writeUInt32LE(36 + pcm.length, 4);
-    wav.write("WAVE", 8);
-    wav.write("fmt ", 12);
-    wav.writeUInt32LE(16, 16);
-    wav.writeUInt16LE(1, 20);
-    wav.writeUInt16LE(channels, 22);
-    wav.writeUInt32LE(sampleRate, 24);
-    wav.writeUInt32LE(byteRate, 28);
-    wav.writeUInt16LE(blockAlign, 32);
-    wav.writeUInt16LE(bitsPerSample, 34);
-    wav.write("data", 36);
-    wav.writeUInt32LE(pcm.length, 40);
-    pcm.copy(wav, 44);
+    const wav = pcmToWav(pcm, sampleRate, 1, 16);
 
     res.set("Content-Type", "audio/wav");
     res.set("Cache-Control", "no-store");
+    res.set("X-ARES-Voice", "gemini-fallback");
     return res.status(200).send(wav);
   } catch (error) {
     const timedOut = error?.name === "AbortError";
     return res.status(timedOut ? 504 : 502).json({
-      error: timedOut ? "Speech generation timed out." : "Could not reach Gemini speech service."
+      error: timedOut ? "Speech generation timed out. Please try again." : "Could not reach the speech service."
     });
   } finally {
     clearTimeout(timeout);
