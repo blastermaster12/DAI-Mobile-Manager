@@ -120,12 +120,12 @@ app.post("/v1/speech", async (req, res) => {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          contents: [{ parts: [{ text: `Speak this naturally in Hindi or Hinglish, with a warm, clear, conversational Indian male voice. Use natural pacing and gentle expression. Do not translate or add words. Text: ${text}` }] }],
+          contents: [{ parts: [{ text: `Speak in a natural, warm Indian male voice for a personal AI companion. Use fluent Hindi or Hinglish matching the text, smooth conversational pacing, subtle human-like pauses, clear pronunciation, and a calm confident tone. Avoid a robotic or announcer style. Do not translate, paraphrase, or add words. Text: ${text}` }] }],
           generationConfig: {
             responseModalities: ["AUDIO"],
             speechConfig: {
               voiceConfig: {
-                prebuiltVoiceConfig: { voiceName: "Puck" }
+                prebuiltVoiceConfig: { voiceName: "Algieba" }
               }
             }
           }
