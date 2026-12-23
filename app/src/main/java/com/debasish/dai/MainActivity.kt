@@ -25,6 +25,15 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.text.InputType
+import android.text.InputFilter
+import android.util.Base64
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
+import java.security.MessageDigest
+import java.security.SecureRandom
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 import android.provider.Settings
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -40,6 +49,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var chat: LinearLayout
     private lateinit var status: TextView
     private lateinit var input: EditText
+    private lateinit var appRoot: LinearLayout
+    private var authenticatedThisSession = false
+    private var shouldReauthenticate = false
+    private var biometricPrompt: BiometricPrompt? = null
     private var speechRecognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -60,6 +73,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             addMessage("ARES", "Namaste! Main ARES hoon. Aap type karke ya mic se baat kar sakte hain. Abhi main basic commands samajhta hoon.")
         }
         setupSpeechRecognizer()
+        enforceAppLock()
     }
 
     private fun buildInterface() {
@@ -153,7 +167,168 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // without showing extra controls on the minimal home screen.
         chat = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         input = EditText(this)
+        appRoot = root
         setContentView(root)
+    }
+
+    private fun enforceAppLock() {
+        authenticatedThisSession = false
+        appRoot.visibility = View.INVISIBLE
+        val prefs = getSharedPreferences("ares_security", MODE_PRIVATE)
+        val savedHash = prefs.getString("pin_hash", null)
+        val savedSalt = prefs.getString("pin_salt", null)
+        if (savedHash.isNullOrBlank() || savedSalt.isNullOrBlank()) showPinSetupDialog()
+        else authenticateWithBiometrics()
+    }
+
+    private fun showPinSetupDialog() {
+        val pinField = EditText(this).apply {
+            hint = "Create 6–12 digit backup PIN"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            filters = arrayOf(InputFilter.LengthFilter(12))
+        }
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(8), dp(24), 0)
+            addView(pinField)
+            addView(TextView(this@MainActivity).apply {
+                text = "PIN sirf is phone par salted hash ke roop mein save hoga. PIN kisi ke saath share na karein."
+                textSize = 12f
+                setTextColor(muted)
+                setPadding(0, dp(8), 0, 0)
+            })
+        }
+        val dialog = AlertDialog.Builder(this).setTitle("Set ARES backup PIN")
+            .setMessage("Fingerprint ke saath ek backup PIN banayein.")
+            .setView(container).setCancelable(false).setPositiveButton("Save PIN", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val pin = pinField.text?.toString().orEmpty()
+                if (pin.length !in 6..12 || !pin.all { it.isDigit() }) {
+                    pinField.error = "PIN 6 se 12 digits ka hona chahiye"
+                    return@setOnClickListener
+                }
+                saveBackupPin(pin)
+                dialog.dismiss()
+                authenticateWithBiometrics()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun saveBackupPin(pin: String) {
+        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        val hash = derivePinHash(pin, salt)
+        getSharedPreferences("ares_security", MODE_PRIVATE).edit()
+            .putString("pin_salt", Base64.encodeToString(salt, Base64.NO_WRAP))
+            .putString("pin_hash", Base64.encodeToString(hash, Base64.NO_WRAP))
+            .putInt("pin_attempts", 0).apply()
+    }
+
+    private fun derivePinHash(pin: String, salt: ByteArray): ByteArray {
+        val spec = PBEKeySpec(pin.toCharArray(), salt, 120_000, 256)
+        return try {
+            SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1").generateSecret(spec).encoded
+        } finally { spec.clearPassword() }
+    }
+
+    private fun authenticateWithBiometrics() {
+        val executor = ContextCompat.getMainExecutor(this)
+        biometricPrompt = BiometricPrompt(this, executor, object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                super.onAuthenticationSucceeded(result)
+                unlockAres()
+            }
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                super.onAuthenticationError(errorCode, errString)
+                showBackupPinDialog()
+            }
+            override fun onAuthenticationFailed() {
+                super.onAuthenticationFailed()
+                status.text = "●  BIOMETRIC NOT RECOGNIZED"
+            }
+        })
+        val promptInfo = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Unlock ARES")
+            .setSubtitle("Use fingerprint to continue, or choose backup PIN")
+            .setNegativeButtonText("Use backup PIN")
+            .setAllowedAuthenticators(androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK)
+            .build()
+        try { biometricPrompt?.authenticate(promptInfo) } catch (_: Exception) { showBackupPinDialog() }
+    }
+
+    private fun showBackupPinDialog() {
+        val pinField = EditText(this).apply {
+            hint = "Backup PIN"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            filters = arrayOf(InputFilter.LengthFilter(12))
+        }
+        val dialog = AlertDialog.Builder(this).setTitle("ARES backup PIN")
+            .setMessage("Apna backup PIN enter karein.").setView(pinField)
+            .setCancelable(false).setPositiveButton("Unlock", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val pin = pinField.text?.toString().orEmpty()
+                val prefs = getSharedPreferences("ares_security", MODE_PRIVATE)
+                val attempts = prefs.getInt("pin_attempts", 0)
+                val blockedUntil = prefs.getLong("pin_blocked_until", 0L)
+                if (System.currentTimeMillis() < blockedUntil) {
+                    pinField.error = "Too many attempts. 30 seconds baad try karein."
+                    return@setOnClickListener
+                }
+                val valid = try {
+                    val saltText = prefs.getString("pin_salt", null)
+                    val hashText = prefs.getString("pin_hash", null)
+                    if (saltText.isNullOrBlank() || hashText.isNullOrBlank()) false
+                    else MessageDigest.isEqual(
+                        Base64.decode(hashText, Base64.NO_WRAP),
+                        derivePinHash(pin, Base64.decode(saltText, Base64.NO_WRAP))
+                    )
+                } catch (_: Exception) { false }
+                if (valid) {
+                    prefs.edit().putInt("pin_attempts", 0).putLong("pin_blocked_until", 0L).apply()
+                    dialog.dismiss()
+                    unlockAres()
+                } else {
+                    val next = attempts + 1
+                    val edit = prefs.edit().putInt("pin_attempts", next)
+                    if (next >= 5) edit.putLong("pin_blocked_until", System.currentTimeMillis() + 30_000L)
+                    edit.apply()
+                    pinField.text?.clear()
+                    pinField.error = if (next >= 5) "5 galat attempts. 30 seconds wait karein." else "Incorrect PIN ($next/5)"
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun unlockAres() {
+        authenticatedThisSession = true
+        shouldReauthenticate = false
+        appRoot.visibility = View.VISIBLE
+        status.text = "●  ARES SECURE • UNLOCKED"
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (shouldReauthenticate && ::appRoot.isInitialized) {
+            shouldReauthenticate = false
+            enforceAppLock()
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (authenticatedThisSession) {
+            authenticatedThisSession = false
+            shouldReauthenticate = true
+            if (::appRoot.isInitialized) appRoot.visibility = View.INVISIBLE
+        }
+    }
+
+    override fun onBackPressed() {
+        if (!authenticatedThisSession) return
+        super.onBackPressed()
     }
 
     private fun openFeature(title: String, description: String, prompt: String) {
