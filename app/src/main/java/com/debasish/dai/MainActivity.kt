@@ -22,6 +22,7 @@ import android.view.ViewGroup
 import android.widget.HorizontalScrollView
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -181,32 +182,88 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
             setPadding(dp(12), dp(12), dp(12), dp(12))
             background = rounded(Color.rgb(7, 16, 43), 25, Color.rgb(71, 105, 210))
         }
+        // Layered holographic orb: soft core glow, concentric neon rings and a pulsing core.
+        val orbStageSize = dp(194)
+        val orbStage = FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
+            contentDescription = "ARES glowing futuristic voice orb"
+        }
+        fun makeOrbRing(size: Int, color: Int, strokeDp: Int, alphaValue: Float): View {
+            return View(this).apply {
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(Color.TRANSPARENT)
+                    setStroke(dp(strokeDp), color)
+                }
+                alpha = alphaValue
+                elevation = dp(5).toFloat()
+                orbStage.addView(this, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
+            }
+        }
+        val outerRing = makeOrbRing(dp(184), Color.rgb(49, 154, 255), 1, 0.72f)
+        val middleRing = makeOrbRing(dp(154), Color.rgb(158, 83, 255), 2, 0.88f)
+        val innerRing = makeOrbRing(dp(126), Color.rgb(92, 205, 255), 1, 0.95f)
+        val glow = View(this).apply {
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.argb(105, 34, 143, 255), Color.argb(115, 129, 49, 255), Color.argb(75, 15, 205, 255))
+            ).apply { shape = android.graphics.drawable.GradientDrawable.OVAL }
+            alpha = 0.88f
+            elevation = dp(7).toFloat()
+        }
+        orbStage.addView(glow, FrameLayout.LayoutParams(dp(112), dp(112), Gravity.CENTER))
         val avatar = TextView(this).apply {
             text = "✧"
-            textSize = 76f
+            textSize = 58f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(32, 117, 232), Color.rgb(104, 54, 211), Color.rgb(12, 37, 91))
+                intArrayOf(Color.rgb(102, 206, 255), Color.rgb(78, 92, 245), Color.rgb(151, 57, 235), Color.rgb(8, 30, 83))
             ).apply {
                 shape = android.graphics.drawable.GradientDrawable.OVAL
-                setStroke(dp(3), Color.rgb(157, 194, 255))
+                setStroke(dp(2), Color.rgb(196, 224, 255))
             }
-            elevation = dp(14).toFloat()
+            elevation = dp(18).toFloat()
             contentDescription = "ARES voice assistant"
             setOnClickListener { startVoiceInput() }
         }
-        val orbSize = minOf(dp(138), (resources.configuration.screenWidthDp - 90).coerceAtLeast(112))
-        assistantCard.addView(avatar, LinearLayout.LayoutParams(orbSize, orbSize))
-        ValueAnimator.ofFloat(1f, 1.055f).apply {
-            duration = 1550
+        orbStage.addView(avatar, FrameLayout.LayoutParams(dp(100), dp(100), Gravity.CENTER))
+        assistantCard.addView(orbStage, LinearLayout.LayoutParams(orbStageSize, orbStageSize))
+        ValueAnimator.ofFloat(0.94f, 1.06f).apply {
+            duration = 1900
+            repeatMode = ValueAnimator.REVERSE
+            repeatCount = ValueAnimator.INFINITE
+            addUpdateListener {
+                val scale = it.animatedValue as Float
+                glow.scaleX = scale
+                glow.scaleY = scale
+                outerRing.scaleX = scale
+                outerRing.scaleY = scale
+                outerRing.alpha = 0.42f + (scale - 0.94f) * 2.8f
+            }
+            start()
+        }
+        ValueAnimator.ofFloat(0.97f, 1.035f).apply {
+            duration = 1450
             repeatMode = ValueAnimator.REVERSE
             repeatCount = ValueAnimator.INFINITE
             addUpdateListener {
                 val scale = it.animatedValue as Float
                 avatar.scaleX = scale
                 avatar.scaleY = scale
+                innerRing.scaleX = scale
+                innerRing.scaleY = scale
+            }
+            start()
+        }
+        ValueAnimator.ofFloat(0f, 360f).apply {
+            duration = 18000
+            repeatCount = ValueAnimator.INFINITE
+            addUpdateListener {
+                middleRing.rotation = it.animatedValue as Float
+                outerRing.rotation = -(it.animatedValue as Float) * 0.55f
             }
             start()
         }
