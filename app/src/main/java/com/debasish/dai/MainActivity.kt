@@ -104,16 +104,16 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
         }
         val brandBlock = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         brandBlock.addView(TextView(this).apply {
-            text = "ARES"
-            textSize = 25f
+            text = "YOUR PERSONAL ASSISTANT"
+            textSize = 13f
             setTextColor(white)
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            letterSpacing = 0.12f
+            letterSpacing = 0.10f
         })
         brandBlock.addView(TextView(this).apply {
-            text = "PERSONAL AI COMPANION"
+            text = "VOICE  •  MEMORY  •  INTELLIGENCE"
             textSize = 9f
-            letterSpacing = 0.14f
+            letterSpacing = 0.10f
             setTextColor(Color.rgb(145, 174, 220))
         })
         header.addView(brandBlock, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -145,7 +145,7 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
         ))
 
         val welcome = TextView(this).apply {
-            text = "Good to see you."
+            text = "Main yahin hoon."
             textSize = 21f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(white)
@@ -153,7 +153,7 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
         }
         page.addView(welcome)
         page.addView(TextView(this).apply {
-            text = "Main yahin hoon. Boliye, aaj kya karna hai?"
+            text = "Boliye, aaj main aapki kya madad kar sakti hoon?"
             textSize = 13f
             setTextColor(muted)
             setPadding(dp(2), dp(3), dp(2), dp(8))
