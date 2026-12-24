@@ -346,12 +346,14 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun showHomeMenu() {
-        val options = arrayOf("AI Setup", "Phone Control", "Chat history clear karo", "Help")
+        val options = arrayOf("AI Setup", "Phone Control", "Memory dekho", "Memory clear karo", "Chat history clear karo", "Help")
         AlertDialog.Builder(this).setTitle("ARES Menu").setItems(options) { _, which ->
             when (which) {
                 0 -> configureAiGateway()
                 1 -> openAccessibilitySetup()
-                2 -> confirmClearHistory()
+                2 -> showMemoryDialog()
+                3 -> confirmClearMemory()
+                4 -> confirmClearHistory()
                 else -> openFeature("ARES Help", "Mic se bol sakte hain ya chat mein type kar sakte hain. ARES time, date, battery, search, apps, Maps, alarm aur settings commands support karta hai.", "ARES mujhe kya-kya kar sakta hai?")
             }
         }.show()
@@ -414,6 +416,65 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
         } catch (_: Exception) {
             getSharedPreferences("ares_conversation", MODE_PRIVATE).edit().remove("history").apply()
         }
+    }
+
+    private fun memoryPrefs() = getSharedPreferences("ares_memory", MODE_PRIVATE)
+
+    private fun memoryKey(): SecretKey {
+        val alias = "ARES_LOCAL_MEMORY_KEY"
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(alias, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true).build())
+        return generator.generateKey()
+    }
+
+    private fun loadMemories(): JSONArray = try {
+        val iv = memoryPrefs().getString("iv", null) ?: return JSONArray()
+        val data = memoryPrefs().getString("data", null) ?: return JSONArray()
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, memoryKey(), GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)))
+        JSONArray(String(cipher.doFinal(Base64.decode(data, Base64.NO_WRAP)), Charsets.UTF_8))
+    } catch (_: Exception) { JSONArray() }
+
+    private fun saveMemories(items: JSONArray) {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, memoryKey())
+        val encrypted = cipher.doFinal(items.toString().toByteArray(Charsets.UTF_8))
+        memoryPrefs().edit().putString("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+            .putString("data", Base64.encodeToString(encrypted, Base64.NO_WRAP)).apply()
+    }
+
+    private fun rememberFact(fact: String): Boolean {
+        val clean = fact.trim().take(500)
+        if (clean.isBlank()) return false
+        val items = loadMemories()
+        if ((0 until items.length()).any { items.optJSONObject(it)?.optString("text")?.equals(clean, true) == true }) return true
+        items.put(JSONObject().put("text", clean).put("savedAt", System.currentTimeMillis()))
+        while (items.length() > 100) items.remove(0)
+        saveMemories(items)
+        return true
+    }
+
+    private fun showMemoryDialog() {
+        val items = loadMemories()
+        val lines = (0 until items.length()).mapNotNull { items.optJSONObject(it)?.optString("text")?.takeIf { value -> value.isNotBlank() } }
+        AlertDialog.Builder(this).setTitle("ARES Memory (" + lines.size + ")")
+            .setMessage(if (lines.isEmpty()) "Abhi koi saved memory nahi hai. Chat mein bolo: Yaad rakhna ... ." else lines.mapIndexed { i, line -> (i + 1).toString() + ". " + line }.joinToString("\\n\\n"))
+            .setPositiveButton("Theek hai", null).show()
+    }
+
+    private fun confirmClearMemory() {
+        AlertDialog.Builder(this).setTitle("Clear ARES memory?")
+            .setMessage("Saved facts is phone se permanently delete ho jayenge. Chat history alag rahegi.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Delete") { _, _ ->
+                memoryPrefs().edit().clear().apply()
+                try { KeyStore.getInstance("AndroidKeyStore").apply { load(null); deleteEntry("ARES_LOCAL_MEMORY_KEY") } } catch (_: Exception) {}
+                addMessage("ARES", "Saved memory clear kar di.")
+            }.show()
     }
 
     private fun confirmClearHistory() {
@@ -515,6 +576,16 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
         if (command.isEmpty()) return
         addMessage("YOU", command)
         val q = command.lowercase(Locale.ROOT)
+        if (q.startsWith("yaad rakhna ") || q.startsWith("yaad rakh ")) {
+            val fact = command.substringAfter(" ").substringAfter(" ").trim()
+            if (rememberFact(fact)) {
+                val reply = "Theek hai, maine ye baat phone ki encrypted memory mein save kar li: " + fact
+                addMessage("ARES", reply); speak(reply)
+            } else addMessage("ARES", "Kya yaad rakhna hai? Yaad rakhna bolkar batao.")
+            return
+        }
+        if (q.contains("kya yaad hai") || q.contains("meri memory dikhao") || q.contains("memory dikhao")) { showMemoryDialog(); return }
+        if (q.contains("sab memory bhool") || q.contains("memory delete") || q.contains("memory clear")) { confirmClearMemory(); return }
         val answer = when {
             q.contains("read screen") || q.contains("screen par kya") || q.contains("screen pe kya") ||
                 q.contains("screen pe kya likha") || q.contains("abhi screen par kya") ||
@@ -811,6 +882,9 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
                     setRequestProperty("Authorization", "Bearer " + loadGatewayToken())
                 }
                 val payloadObject = JSONObject().put("messages", messages)
+                val savedMemory = loadMemories()
+                val memoryLines = (0 until savedMemory.length()).mapNotNull { savedMemory.optJSONObject(it)?.optString("text")?.takeIf { value -> value.isNotBlank() } }
+                if (memoryLines.isNotEmpty()) payloadObject.put("memoryContext", memoryLines.takeLast(30).joinToString("\\n").take(6000))
                 if (!screenContext.isNullOrBlank()) payloadObject.put("screenContext", screenContext.take(3500))
                 val payload = payloadObject.toString()
                 connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
