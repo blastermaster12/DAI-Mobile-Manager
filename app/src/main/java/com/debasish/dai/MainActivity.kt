@@ -240,8 +240,9 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
                     when {
                         label.contains("Time", ignoreCase = true) -> {
                             val now = SimpleDateFormat("hh:mm a, EEEE, dd MMMM", Locale("en", "IN")).format(Date())
-                            addMessage("ARES", "Abhi $now ho rahe hain.")
-                            speak("Abhi $now ho rahe hain.")
+                            val message = "Abhi $now ho rahe hain."
+                            addMessage("ARES", message)
+                            speak(message)
                         }
                         label.contains("Battery", ignoreCase = true) -> {
                             val battery = registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -253,21 +254,21 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
                             speak(message)
                         }
                         label.contains("Search", ignoreCase = true) -> {
-                        val searchField = EditText(this@MainActivity).apply {
-                            hint = "Kya search karna hai?"
-                            setSingleLine(true)
-                            setPadding(dp(14), dp(10), dp(14), dp(10))
+                            val searchField = EditText(this@MainActivity).apply {
+                                hint = "Kya search karna hai?"
+                                setSingleLine(true)
+                                setPadding(dp(14), dp(10), dp(14), dp(10))
+                            }
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle("ARES Web Search")
+                                .setView(searchField)
+                                .setNegativeButton("Cancel", null)
+                                .setPositiveButton("Search") { _, _ ->
+                                    val query = searchField.text.toString().trim()
+                                    if (query.isNotEmpty()) handleCommand("search $query")
+                                }.show()
                         }
-                        AlertDialog.Builder(this@MainActivity)
-                            .setTitle("ARES Web Search")
-                            .setView(searchField)
-                            .setNegativeButton("Cancel", null)
-                            .setPositiveButton("Search") { _, _ ->
-                                val query = searchField.text.toString().trim()
-                                if (query.isNotEmpty()) handleCommand("search $query")
-                            }.show()
-                    } else {
-                        handleCommand(prompt)
+                        else -> handleCommand(prompt)
                     }
                 }
             }
