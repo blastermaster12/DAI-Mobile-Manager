@@ -1141,19 +1141,31 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
         if (statusCode == TextToSpeech.SUCCESS) {
             ttsReady = true
             val engine = tts ?: return
-            engine.language = Locale("hi", "IN")
-            engine.setSpeechRate(0.94f)
-            engine.setPitch(1.06f)
-            // Prefer a Hindi-India voice explicitly tagged female by the installed TTS engine.
-            // Voice gender metadata is provider-dependent, so retain the engine's Hindi default if absent.
-            val hindiVoices = engine.voices?.filter {
-                it.locale.language == "hi" && (it.locale.country == "IN" || it.locale.country.isBlank())
-            } ?: emptyList()
-            val preferredFemale = hindiVoices.firstOrNull { voice ->
-                voice.features?.any { it.contains("female", ignoreCase = true) } == true ||
-                    voice.name.contains("female", ignoreCase = true)
+            engine.setSpeechRate(0.90f)
+            engine.setPitch(1.08f)
+
+            // Pick the best installed Indian voice, preferring explicit female metadata.
+            // Android TTS engines expose gender inconsistently, so name/locale are fallbacks.
+            val installedVoices = engine.voices?.toList().orEmpty()
+            val preferredVoice = installedVoices
+                .filter { it.locale.language == "hi" || (it.locale.language == "en" && it.locale.country == "IN") }
+                .maxByOrNull { voice ->
+                    val name = voice.name.lowercase(Locale.ROOT)
+                    val features = voice.features.orEmpty().joinToString(" ").lowercase(Locale.ROOT)
+                    var score = 0
+                    if ("female" in features || "female" in name || "woman" in name) score += 100
+                    if ("hi" == voice.locale.language) score += 35
+                    if ("in" == voice.locale.country.lowercase(Locale.ROOT)) score += 25
+                    if ("female" in name || "fem" in name) score += 20
+                    if (!voice.isNetworkConnectionRequired) score += 5
+                    score
+                }
+            if (preferredVoice != null) {
+                engine.voice = preferredVoice
+                engine.language = preferredVoice.locale
+            } else {
+                engine.language = Locale("hi", "IN")
             }
-            if (preferredFemale != null) engine.voice = preferredFemale
             if (openingGreetingPending) {
                 openingGreetingPending = false
                 window.decorView.postDelayed({
@@ -1166,16 +1178,18 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun speak(message: String) {
-        val base = getSharedPreferences("ares_settings", MODE_PRIVATE)
-            .getString("gateway_url", "")?.trim()?.trimEnd('/') ?: ""
+        val settings = getSharedPreferences("ares_settings", MODE_PRIVATE)
+        val base = settings.getString("gateway_url", "")?.trim()?.trimEnd('/') ?: ""
         if (message.isBlank()) return
-        if (base.isBlank()) {
+
+        // Free and reliable default: speak immediately with the best installed Indian
+        // device voice. Cloud TTS remains an optional path when explicitly enabled.
+        if (!settings.getBoolean("use_cloud_voice", false) || base.isBlank()) {
             speakWithDeviceVoice(message)
             return
         }
 
-        // Keep the configured HeyGen female voice consistent. Do not silently switch
-        // to the phone's system voice when the network speech service is unavailable.
+        // Optional cloud speech path; any network/provider failure falls back to local TTS.
         networkExecutor.execute {
             var connection: HttpURLConnection? = null
             try {
@@ -1241,8 +1255,8 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
 
     private fun speakWithDeviceVoice(message: String) {
         if (ttsReady) {
-            tts?.setSpeechRate(0.94f)
-            tts?.setPitch(1.06f)
+            tts?.setSpeechRate(0.90f)
+            tts?.setPitch(1.08f)
             tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "ARES_REPLY")
         }
     }
