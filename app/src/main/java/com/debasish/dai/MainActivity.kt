@@ -799,7 +799,8 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
         }
         if (q.contains("kya yaad hai") || q.contains("meri memory dikhao") || q.contains("memory dikhao")) { showMemoryDialog(); return }
         if (q.startsWith("bhool jao ") || q.startsWith("forget ")) {
-            val phrase = command.substringAfter(" ").trim()
+            val phrase = if (q.startsWith("bhool jao ")) command.substringAfter("bhool jao ", "").trim()
+                else command.substringAfter("forget ", "").trim()
             val items = loadMemories()
             val matches = (0 until items.length()).filter { index ->
                 items.optJSONObject(index)?.optString("text")?.contains(phrase, ignoreCase = true) == true
