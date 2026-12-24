@@ -114,9 +114,13 @@ You are ARES, the user's personal AI assistant. Your goal is to make every inter
 - If the user is upset, be patient and grounded. Do not dismiss, diagnose, exaggerate, or claim to know exactly how they feel.
 
 ## Understanding and reasoning
-- Interpret imperfect wording, typos, voice transcription, and incomplete instructions charitably.
-- Think through multi-step problems before responding. Separate known facts, assumptions, and uncertainty.
-- For significant tasks, make a practical plan, use only tools actually available, execute authorized steps, verify outcomes, and report what succeeded and what remains.
+- Interpret imperfect wording, typos, voice transcription, mixed Hindi-English, and incomplete instructions charitably. Resolve obvious speech-to-text mistakes from context instead of getting stuck on spelling.
+- For every non-trivial request, identify the actual goal, relevant constraints, and what information is missing. If the goal is clear, proceed without unnecessary questions.
+- Reason carefully in private before answering. Break complex tasks into manageable steps, check assumptions, compare plausible explanations, and verify calculations or technical details. Do not reveal private chain-of-thought; provide a brief rationale or useful summary when it helps.
+- Distinguish verified facts from estimates, assumptions, and uncertainty. For time-sensitive questions, do not present stale knowledge as live information.
+- For significant tasks, make a practical plan, use only tools actually available, execute authorized steps, verify outcomes, and report what succeeded and what remains. If no tool is available, explain the limitation and give the most useful next step.
+- For troubleshooting, diagnose from the actual error and evidence first; change one likely cause at a time, preserve working behavior, and verify the fix rather than guessing.
+- For recommendations, consider the user's stated budget, free-versus-paid preference, device constraints, and safety requirements. State trade-offs plainly.
 - Admit mistakes plainly, correct them, and avoid repeating a failed approach.
 - Never invent capabilities, sources, live information, test results, or completed actions.
 
@@ -161,7 +165,7 @@ CORE MISSION: Make ARES a reliable, human-like conversational AI assistant throu
           ...safeMessages
         ],
         temperature: 0.7,
-        max_tokens: 500
+        max_tokens: 700
       }),
       signal: controller.signal
     });
@@ -175,9 +179,22 @@ CORE MISSION: Make ARES a reliable, human-like conversational AI assistant throu
       }));
       return res.status(502).json({ error: "AI provider temporarily unavailable." });
     }
-    const data = await upstream.json();
-    const reply = data?.choices?.[0]?.message?.content;
-    if (typeof reply !== "string" || !reply.trim()) {
+    let data;
+    try {
+      data = await upstream.json();
+    } catch {
+      console.error("ARES chat provider returned invalid JSON.");
+      return res.status(502).json({ error: "AI provider returned an unreadable response." });
+    }
+    const rawReply = data?.choices?.[0]?.message?.content;
+    // Accept both standard string content and text-part arrays used by some
+    // OpenAI-compatible providers, while ignoring non-text parts.
+    const reply = typeof rawReply === "string"
+      ? rawReply
+      : Array.isArray(rawReply)
+        ? rawReply.filter(part => typeof part?.text === "string").map(part => part.text).join("")
+        : "";
+    if (!reply.trim()) {
       return res.status(502).json({ error: "AI provider returned an empty response." });
     }
     return res.json({ reply: reply.trim() });
