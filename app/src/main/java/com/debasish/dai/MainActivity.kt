@@ -1084,7 +1084,12 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
                     }
                 }
             } catch (_: Exception) {
-                runOnUiThread { status.text = "●  ARES VOICE UNAVAILABLE • TRY AGAIN" }
+                // Keep ARES audible when the cloud female-voice endpoint is unavailable.
+                // The local engine prefers an installed Hindi-India female voice when available.
+                runOnUiThread {
+                    status.text = "●  CLOUD VOICE UNAVAILABLE • USING PHONE VOICE"
+                    speakWithDeviceVoice(message)
+                }
             } finally {
                 connection?.disconnect()
             }
