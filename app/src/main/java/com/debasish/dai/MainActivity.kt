@@ -580,10 +580,88 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
 
     private fun showMemoryDialog() {
         val items = loadMemories()
-        val lines = (0 until items.length()).mapNotNull { items.optJSONObject(it)?.optString("text")?.takeIf { value -> value.isNotBlank() } }
+        val lines = (0 until items.length()).mapNotNull { index ->
+            items.optJSONObject(index)?.optString("text")?.takeIf { it.isNotBlank() }?.let { "$index. $it" }
+        }
+        val message = if (lines.isEmpty()) {
+            "Abhi koi saved memory nahi hai. Chat mein bolo: Yaad rakhna ... ."
+        } else {
+            lines.joinToString("\n\n")
+        }
         AlertDialog.Builder(this).setTitle("ARES Memory (" + lines.size + ")")
-            .setMessage(if (lines.isEmpty()) "Abhi koi saved memory nahi hai. Chat mein bolo: Yaad rakhna ... ." else lines.mapIndexed { i, line -> (i + 1).toString() + ". " + line }.joinToString("\n\n"))
-            .setPositiveButton("Theek hai", null).show()
+            .setMessage(message)
+            .setPositiveButton("Close", null)
+            .setNeutralButton("Export") { _, _ -> exportMemories() }
+            .setNegativeButton("Manage") { _, _ -> showMemoryManager() }
+            .show()
+    }
+
+    private fun showMemoryManager() {
+        val items = loadMemories()
+        if (items.length() == 0) {
+            addMessage("ARES", "Abhi manage karne ke liye koi saved memory nahi hai.")
+            return
+        }
+        val labels = Array(items.length()) { index ->
+            items.optJSONObject(index)?.optString("text", "Memory") ?: "Memory"
+        }
+        AlertDialog.Builder(this).setTitle("Select memory to edit or delete")
+            .setItems(labels) { _, which -> editOrDeleteMemory(which) }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun editOrDeleteMemory(index: Int) {
+        val items = loadMemories()
+        if (index !in 0 until items.length()) return
+        val item = items.optJSONObject(index) ?: return
+        val editor = EditText(this).apply {
+            setText(item.optString("text"))
+            minLines = 2
+            maxLines = 5
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        AlertDialog.Builder(this).setTitle("Edit saved memory")
+            .setView(editor)
+            .setNeutralButton("Delete") { _, _ ->
+                val latest = loadMemories()
+                if (index in 0 until latest.length()) {
+                    latest.remove(index)
+                    saveMemories(latest)
+                    addMessage("ARES", "Selected memory delete kar di.")
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                val updated = editor.text.toString().trim().take(500)
+                if (updated.isBlank()) {
+                    addMessage("ARES", "Khali memory save nahi ki. Delete button use karein.")
+                } else {
+                    val latest = loadMemories()
+                    if (index in 0 until latest.length()) {
+                        val oldItem = latest.optJSONObject(index) ?: JSONObject()
+                        latest.put(index, JSONObject().put("text", updated).put("savedAt", oldItem.optLong("savedAt", System.currentTimeMillis())).put("updatedAt", System.currentTimeMillis()))
+                        saveMemories(latest)
+                        addMessage("ARES", "Memory update kar di.")
+                    }
+                }
+            }.show()
+    }
+
+    private fun exportMemories() {
+        val items = loadMemories()
+        val lines = (0 until items.length()).mapNotNull { items.optJSONObject(it)?.optString("text")?.takeIf { value -> value.isNotBlank() } }
+        if (lines.isEmpty()) {
+            addMessage("ARES", "Export karne ke liye koi saved memory nahi hai.")
+            return
+        }
+        val exportText = "ARES MEMORY BACKUP\\nExported: " + Date() + "\\n\\n" + lines.joinToString("\\n")
+        val share = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "ARES Memory Backup")
+            putExtra(Intent.EXTRA_TEXT, exportText)
+        }
+        startActivity(Intent.createChooser(share, "Export ARES memories"))
     }
 
     private fun confirmClearMemory() {
@@ -720,6 +798,28 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
             return
         }
         if (q.contains("kya yaad hai") || q.contains("meri memory dikhao") || q.contains("memory dikhao")) { showMemoryDialog(); return }
+        if (q.startsWith("bhool jao ") || q.startsWith("forget ")) {
+            val phrase = command.substringAfter(" ").trim()
+            val items = loadMemories()
+            val matches = (0 until items.length()).filter { index ->
+                items.optJSONObject(index)?.optString("text")?.contains(phrase, ignoreCase = true) == true
+            }
+            if (matches.isEmpty()) {
+                val reply = "Is phrase se milti saved memory nahi mili."
+                addMessage("ARES", reply); speak(reply)
+            } else {
+                AlertDialog.Builder(this).setTitle("Forget selected memory?")
+                    .setMessage(matches.joinToString("\\n") { items.optJSONObject(it)?.optString("text").orEmpty() })
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Delete") { _, _ ->
+                        val latest = loadMemories()
+                        matches.sortedDescending().forEach { if (it in 0 until latest.length()) latest.remove(it) }
+                        saveMemories(latest)
+                        addMessage("ARES", "Matching saved memory delete kar di.")
+                    }.show()
+            }
+            return
+        }
         if (q.contains("sab memory bhool") || q.contains("memory delete") || q.contains("memory clear")) { confirmClearMemory(); return }
         val answer = when {
             q.contains("read screen") || q.contains("screen par kya") || q.contains("screen pe kya") ||
