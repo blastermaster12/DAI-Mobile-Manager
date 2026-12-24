@@ -431,13 +431,15 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
         return generator.generateKey()
     }
 
-    private fun loadMemories(): JSONArray = try {
-        val iv = memoryPrefs().getString("iv", null) ?: return JSONArray()
-        val data = memoryPrefs().getString("data", null) ?: return JSONArray()
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, memoryKey(), GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)))
-        JSONArray(String(cipher.doFinal(Base64.decode(data, Base64.NO_WRAP)), Charsets.UTF_8))
-    } catch (_: Exception) { JSONArray() }
+    private fun loadMemories(): JSONArray {
+        return try {
+            val iv = memoryPrefs().getString("iv", null) ?: return JSONArray()
+            val data = memoryPrefs().getString("data", null) ?: return JSONArray()
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, memoryKey(), GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)))
+            JSONArray(String(cipher.doFinal(Base64.decode(data, Base64.NO_WRAP)), Charsets.UTF_8))
+        } catch (_: Exception) { JSONArray() }
+    }
 
     private fun saveMemories(items: JSONArray) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -462,7 +464,7 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
         val items = loadMemories()
         val lines = (0 until items.length()).mapNotNull { items.optJSONObject(it)?.optString("text")?.takeIf { value -> value.isNotBlank() } }
         AlertDialog.Builder(this).setTitle("ARES Memory (" + lines.size + ")")
-            .setMessage(if (lines.isEmpty()) "Abhi koi saved memory nahi hai. Chat mein bolo: Yaad rakhna ... ." else lines.mapIndexed { i, line -> (i + 1).toString() + ". " + line }.joinToString("\\n\\n"))
+            .setMessage(if (lines.isEmpty()) "Abhi koi saved memory nahi hai. Chat mein bolo: Yaad rakhna ... ." else lines.mapIndexed { i, line -> (i + 1).toString() + ". " + line }.joinToString("\n\n"))
             .setPositiveButton("Theek hai", null).show()
     }
 
@@ -884,7 +886,7 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
                 val payloadObject = JSONObject().put("messages", messages)
                 val savedMemory = loadMemories()
                 val memoryLines = (0 until savedMemory.length()).mapNotNull { savedMemory.optJSONObject(it)?.optString("text")?.takeIf { value -> value.isNotBlank() } }
-                if (memoryLines.isNotEmpty()) payloadObject.put("memoryContext", memoryLines.takeLast(30).joinToString("\\n").take(6000))
+                if (memoryLines.isNotEmpty()) payloadObject.put("memoryContext", memoryLines.takeLast(30).joinToString("\n").take(6000))
                 if (!screenContext.isNullOrBlank()) payloadObject.put("screenContext", screenContext.take(3500))
                 val payload = payloadObject.toString()
                 connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
