@@ -237,7 +237,22 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
                 isClickable = true
                 isFocusable = true
                 setOnClickListener {
-                    if (label.contains("Search", ignoreCase = true)) {
+                    when {
+                        label.contains("Time", ignoreCase = true) -> {
+                            val now = SimpleDateFormat("hh:mm a, EEEE, dd MMMM", Locale("en", "IN")).format(Date())
+                            addMessage("ARES", "Abhi $now ho rahe hain.")
+                            speak("Abhi $now ho rahe hain.")
+                        }
+                        label.contains("Battery", ignoreCase = true) -> {
+                            val battery = registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                            val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                            val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+                            val percent = if (level >= 0 && scale > 0) level * 100 / scale else -1
+                            val message = if (percent >= 0) "Phone ki battery $percent% hai." else "Battery status abhi read nahi ho paaya."
+                            addMessage("ARES", message)
+                            speak(message)
+                        }
+                        label.contains("Search", ignoreCase = true) -> {
                         val searchField = EditText(this@MainActivity).apply {
                             hint = "Kya search karna hai?"
                             setSingleLine(true)
@@ -268,7 +283,43 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
         }
         page.addView(quickActions, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(18) })
+        ).apply { bottomMargin = dp(12) })
+
+        fun featureTile(label: String, action: () -> Unit): TextView =
+            TextView(this).apply {
+                text = label
+                textSize = 12f
+                gravity = Gravity.CENTER
+                setTextColor(white)
+                background = rounded(Color.rgb(22, 32, 58), 14, Color.rgb(57, 85, 133))
+                setPadding(dp(6), dp(14), dp(6), dp(14))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { action() }
+            }
+        fun featureRow(items: List<TextView>) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            items.forEachIndexed { index, item ->
+                row.addView(item, LinearLayout.LayoutParams(0, dp(58), 1f).apply {
+                    if (index > 0) marginStart = dp(7)
+                })
+            }
+            page.addView(row, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) })
+        }
+        featureRow(listOf(
+            featureTile("◫  Chat History") { showChatHistory() },
+            featureTile("✎  Notes") { showNotesDialog() },
+            featureTile("⚙  Settings") { configureAiGateway() }
+        ))
+        featureRow(listOf(
+            featureTile("◇  Memory") { showMemoryDialog() },
+            featureTile("⋯  More") { showHomeMenu() },
+            featureTile("ⓘ  Help") {
+                openFeature("ARES Help", "Mic se boliye ya message type karein. Time, battery, web search, notes, memory aur AI setup yahan se khol sakte hain.", "ARES mujhe kya-kya kar sakta hai?")
+            }
+        ).also { /* all tiles remain equally sized */ })
 
         val chatHeading = TextView(this).apply {
             text = "CONVERSATION"
@@ -356,6 +407,43 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
 
         appRoot = root
         setContentView(root)
+    }
+
+    private fun showChatHistory() {
+        val lines = ArrayList<String>()
+        val start = (chat.childCount - 200).coerceAtLeast(0)
+        for (i in start until chat.childCount) {
+            val bubble = chat.getChildAt(i) as? LinearLayout ?: continue
+            if (bubble.childCount < 2) continue
+            val sender = (bubble.getChildAt(0) as? TextView)?.text?.toString() ?: continue
+            val message = (bubble.getChildAt(1) as? TextView)?.text?.toString() ?: continue
+            lines.add("$sender: $message")
+        }
+        val historyText = if (lines.isEmpty()) "Abhi koi conversation saved nahi hai." else lines.takeLast(40).joinToString("\\n\\n")
+        AlertDialog.Builder(this).setTitle("Chat History")
+            .setMessage(historyText)
+            .setPositiveButton("Close", null)
+            .setNeutralButton("Clear History") { _, _ -> confirmClearHistory() }
+            .show()
+    }
+
+    private fun showNotesDialog() {
+        val prefs = getSharedPreferences("ares_notes", MODE_PRIVATE)
+        val editor = EditText(this).apply {
+            hint = "Apne notes yahan likhein..."
+            minLines = 5
+            maxLines = 12
+            gravity = Gravity.TOP or Gravity.START
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            setText(prefs.getString("notes", "") ?: "")
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        AlertDialog.Builder(this).setTitle("ARES Notes").setView(editor)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                prefs.edit().putString("notes", editor.text.toString()).apply()
+                addMessage("ARES", "Notes is phone par save ho gaye.")
+            }.show()
     }
 
     private fun openFeature(title: String, description: String, prompt: String) {
