@@ -573,11 +573,26 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
         return true
     }
 
+    // Save only low-risk, clearly stated preferences automatically. Sensitive topics
+    // (health, finances, religion, politics, relationships, location) are never inferred here.
+    private fun autoRememberSafePreference(command: String) {
+        val value = command.trim()
+        if (value.length !in 6..240) return
+        val safeSignals = listOf(
+            Regex("(?i)^my name is [\\p{L}][\\p{L} .'-]{0,50}$"),
+            Regex("(?i)^mera naam [\\p{L}][\\p{L} .'-]{0,50}( hai)?$"),
+            Regex("(?i).*(prefer|pasand hai|pasand hain|from now on|aage se).*(hinglish|hindi|english|short answers|concise|female voice|girl voice|free apps|free solution).*")
+        )
+        if (safeSignals.none { it.matches(value) }) return
+        rememberFact(value)
+    }
+
     private fun handleCommand(raw: String) {
         val command = raw.trim()
         if (command.isEmpty()) return
         addMessage("YOU", command)
         val q = command.lowercase(Locale.ROOT)
+        if (!q.startsWith("yaad rakhna ") && !q.startsWith("yaad rakh ")) autoRememberSafePreference(command)
         if (q.startsWith("yaad rakhna ") || q.startsWith("yaad rakh ")) {
             val fact = command.substringAfter(" ").substringAfter(" ").trim()
             if (rememberFact(fact)) {
@@ -1072,7 +1087,8 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
                             setOnErrorListener { player, _, _ ->
                                 player.release()
                                 if (naturalPlayer === player) naturalPlayer = null
-                                status.text = "●  ARES VOICE UNAVAILABLE"
+                                status.text = "●  USING PHONE VOICE"
+                                speakWithDeviceVoice(message)
                                 true
                             }
                             prepare()
@@ -1080,7 +1096,8 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
                         }
                         status.text = "●  ARES SPEAKING"
                     } catch (_: Exception) {
-                        status.text = "●  ARES VOICE UNAVAILABLE"
+                        status.text = "●  USING PHONE VOICE"
+                        speakWithDeviceVoice(message)
                     }
                 }
             } catch (_: Exception) {
