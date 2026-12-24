@@ -60,6 +60,7 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
     private var speechRecognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    private var openingGreetingPending = false
     private var naturalPlayer: MediaPlayer? = null
     private val networkExecutor = Executors.newSingleThreadExecutor()
     private val purple = Color.rgb(151, 92, 255)
@@ -74,8 +75,9 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
         buildInterface()
         loadConversation()
         if (chat.childCount == 0) {
-            addMessage("ARES", "Namaste! Main ARES hoon. Aap type karke ya mic se baat kar sakte hain. Abhi main basic commands samajhta hoon.")
+            addMessage("ARES", "Namaste! Main ARES hoon. Aap type karke ya mic se baat kar sakte hain.")
         }
+        openingGreetingPending = true
         setupSpeechRecognizer()
     }
 
@@ -181,6 +183,17 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
             setOnClickListener { startVoiceInput() }
         }
         hero.addView(orb, LinearLayout.LayoutParams(orbSize, orbSize))
+        ValueAnimator.ofFloat(1f, 1.07f).apply {
+            duration = 1400
+            repeatMode = ValueAnimator.REVERSE
+            repeatCount = ValueAnimator.INFINITE
+            addUpdateListener { animation ->
+                val scale = animation.animatedValue as Float
+                orb.scaleX = scale
+                orb.scaleY = scale
+            }
+            start()
+        }
         hero.addView(TextView(this).apply {
             text = "TAP TO TALK"
             textSize = 11f
@@ -221,10 +234,26 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
                 setTextColor(white)
                 background = rounded(Color.rgb(25, 37, 66), 15, Color.rgb(57, 85, 133))
                 setPadding(dp(8), dp(13), dp(8), dp(13))
+                isClickable = true
+                isFocusable = true
                 setOnClickListener {
-                    input.setText(prompt)
-                    input.setSelection(input.text.length)
-                    input.requestFocus()
+                    if (label.contains("Search", ignoreCase = true)) {
+                        val searchField = EditText(this@MainActivity).apply {
+                            hint = "Kya search karna hai?"
+                            setSingleLine(true)
+                            setPadding(dp(14), dp(10), dp(14), dp(10))
+                        }
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("ARES Web Search")
+                            .setView(searchField)
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Search") { _, _ ->
+                                val query = searchField.text.toString().trim()
+                                if (query.isNotEmpty()) handleCommand("search $query")
+                            }.show()
+                    } else {
+                        handleCommand(prompt)
+                    }
                 }
             }
         val quickItems = listOf(
@@ -1036,6 +1065,14 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
                     voice.name.contains("female", ignoreCase = true)
             }
             if (preferredFemale != null) engine.voice = preferredFemale
+            if (openingGreetingPending) {
+                openingGreetingPending = false
+                window.decorView.postDelayed({
+                    val greeting = "Namaste! Main ARES hoon, aapki personal AI assistant. Boliye, aaj main aapki kya madad kar sakti hoon?"
+                    if (chat.childCount == 0) addMessage("ARES", greeting)
+                    speak(greeting)
+                }, 650)
+            }
         }
     }
 
