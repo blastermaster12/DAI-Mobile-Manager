@@ -1115,13 +1115,21 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
+        val cloudVoice = android.widget.CheckBox(this).apply {
+            text = "Use natural cloud voice (ElevenLabs)"
+            isChecked = getSharedPreferences("ares_settings", MODE_PRIVATE)
+                .getBoolean("use_cloud_voice", false)
+            setTextColor(white)
+            textSize = 14f
+        }
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), 0)
             addView(field)
             addView(tokenField)
+            addView(cloudVoice)
             addView(TextView(this@MainActivity).apply {
-                text = "HTTPS backend URL aur ARES app token dein. Token Android Keystore se encrypt hoke save hoga. OpenAI/HeyGen API keys yahan kabhi mat daalein."
+                text = "HTTPS backend URL aur ARES app token dein. Cloud voice ke liye internet aur valid ElevenLabs credentials/quota zaroori hai. Token Android Keystore se encrypt hoke save hoga. Provider API keys yahan kabhi mat daalein."
                 textSize = 12f
                 setTextColor(muted)
                 setPadding(0, dp(8), 0, 0)
@@ -1145,9 +1153,12 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
                     addMessage("ARES", "ARES app token missing hai. Render se ARES_CLIENT_TOKEN lekar yahan paste karein.")
                 } else {
                     getSharedPreferences("ares_settings", MODE_PRIVATE).edit()
-                        .putString("gateway_url", value).apply()
+                        .putString("gateway_url", value)
+                        .putBoolean("use_cloud_voice", cloudVoice.isChecked)
+                        .apply()
                     if (token.isNotBlank()) saveGatewayToken(token)
-                    addMessage("ARES", "Secure gateway details save ho gaye. Agle AI request par authentication test hoga.")
+                    val voiceMessage = if (cloudVoice.isChecked) "ElevenLabs cloud voice enabled hai; provider credentials aur quota available hone par use hogi." else "Phone ki installed voice selected hai."
+                    addMessage("ARES", "Secure gateway details save ho gaye. $voiceMessage Agle AI request par authentication test hoga.")
                 }
             }
             .show()
@@ -1378,7 +1389,8 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
                 val payload = JSONObject().put("text", message.take(1200)).toString()
                 connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
                 if (connection.responseCode !in 200..299) throw IllegalStateException("Female voice service unavailable")
-                val audioFile = File(cacheDir, "ares-natural-voice.wav")
+                // ElevenLabs returns MPEG audio; keep the matching extension for clarity.
+                val audioFile = File(cacheDir, "ares-natural-voice.mp3")
                 connection.inputStream.use { input ->
                     audioFile.outputStream().use { output -> input.copyTo(output) }
                 }
@@ -1393,6 +1405,10 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
                                     .build()
                             )
                             setDataSource(audioFile.absolutePath)
+                            setOnPreparedListener { player ->
+                                player.start()
+                                status.text = "●  ARES SPEAKING"
+                            }
                             setOnCompletionListener { player ->
                                 player.release()
                                 if (naturalPlayer === player) naturalPlayer = null
@@ -1405,10 +1421,9 @@ class MainActivity : FragmentActivity(), TextToSpeech.OnInitListener {
                                 speakWithDeviceVoice(message)
                                 true
                             }
-                            prepare()
-                            start()
+                            prepareAsync()
                         }
-                        status.text = "●  ARES SPEAKING"
+                        status.text = "●  PREPARING ARES VOICE"
                     } catch (_: Exception) {
                         status.text = "●  USING PHONE VOICE"
                         speakWithDeviceVoice(message)
